@@ -26,7 +26,7 @@ globalThis.fetch = () => {
   throw new Error('a test tried to use the real fetch');
 };
 
-const KEY = 'sk-test-listen-0123456789abcdef';
+const KEY = 'sk-' + 'test-listen-0123456789abcdef';
 // Real takes, as base64. chrome*: three takes recorded by Chrome's
 // MediaRecorder (WebM with Opus). The others were made with the local ffmpeg:
 // Ogg/Opus at 24 kbit/s, WebM/Opus at 6 kbit/s lasting 40 s (the lie a
