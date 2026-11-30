@@ -1555,7 +1555,9 @@ export function createDirectionsLayer({ services, source }) {
   }
 
   function _onKeyDown(event) {
-    if (event.key !== 'Escape') return;
+    // An Escape something else already took (Jarvis stopping an answer or
+    // closing his talk) does not also disarm or clear the step.
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
     if (_armed) {
       disarm();
       notifyRow();

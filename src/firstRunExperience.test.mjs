@@ -37,83 +37,51 @@ const fresh = () => ({
 
 // ── Show policy ──────────────────────────────────────────────────────────────
 
-test('a fresh session receives the launcher, and keeps receiving it', () => {
-  assert.equal(shouldShowFirstRun(fresh()), true);
-  // Not one-shot: a previous session's completion does not suppress a new one.
-  const returning = fresh();
-  returning.sessionStorageRef = memoryStorage(FIRST_RUN_SESSION_KEY);
-  assert.equal(shouldShowFirstRun(returning), true);
-});
-
-test('dismissal is session-scoped; only the checkbox suppresses durably', () => {
-  const session = memoryStorage(FIRST_RUN_SESSION_KEY);
-  const storage = memoryStorage(FIRST_RUN_STORAGE_KEY);
-
-  rememberFirstRunSessionDismissed(session);
-  assert.equal(session.read(), 'dismissed');
-  // Gone for THIS session...
+test('a fresh start shows no launcher: it opens only when asked for', () => {
+  // Fresh storage, no switch: the card does not open by itself.
+  assert.equal(shouldShowFirstRun(fresh()), false);
+  // Asked for with ?welcome=1, it opens.
   assert.equal(
-    shouldShowFirstRun({
-      storage,
-      sessionStorageRef: session,
-      location: { search: '' },
-    }),
-    false,
-  );
-  // ...and back in the next one, because sessionStorage did not survive it.
-  assert.equal(
-    shouldShowFirstRun({
-      storage,
-      sessionStorageRef: memoryStorage(FIRST_RUN_SESSION_KEY),
-      location: { search: '' },
-    }),
+    shouldShowFirstRun({ ...fresh(), location: { search: '?welcome=1' } }),
     true,
   );
+});
+
+test('without ?welcome=1 every stored state answers no', () => {
+  const suppressed = memoryStorage(FIRST_RUN_STORAGE_KEY, 'suppressed');
+  const dismissed = memoryStorage(FIRST_RUN_SESSION_KEY, 'dismissed');
+  assert.equal(
+    shouldShowFirstRun({ ...fresh(), storage: suppressed }),
+    false,
+    'suppressed',
+  );
+  assert.equal(
+    shouldShowFirstRun({ ...fresh(), sessionStorageRef: dismissed }),
+    false,
+    'dismissed',
+  );
+  // Clearing the suppression does not bring the card back by itself.
+  const storage = memoryStorage(FIRST_RUN_STORAGE_KEY);
+  setFirstRunSuppressed(true, storage);
+  assert.equal(storage.read(), 'suppressed');
+  setFirstRunSuppressed(false, storage);
+  assert.equal(storage.read(), null);
+  assert.equal(shouldShowFirstRun({ ...fresh(), storage }), false);
+});
+
+test('dismissal is session-scoped; only the checkbox writes the durable key', () => {
+  const session = memoryStorage(FIRST_RUN_SESSION_KEY);
+  const storage = memoryStorage(FIRST_RUN_STORAGE_KEY);
+  rememberFirstRunSessionDismissed(session);
+  assert.equal(session.read(), 'dismissed');
   // Session dismissal must never have written the durable key.
   assert.equal(storage.read(), null);
 });
 
-test('the checkbox writes and clears durable suppression, and a storage reset undoes it', () => {
-  const storage = memoryStorage(FIRST_RUN_STORAGE_KEY);
-  setFirstRunSuppressed(true, storage);
-  assert.equal(storage.read(), 'suppressed');
-  assert.equal(
-    shouldShowFirstRun({
-      storage,
-      sessionStorageRef: memoryStorage(FIRST_RUN_SESSION_KEY),
-      location: { search: '' },
-    }),
-    false,
-  );
-
-  // Unticking before dismissing takes the suppression back.
-  setFirstRunSuppressed(false, storage);
-  assert.equal(storage.read(), null);
-  assert.equal(
-    shouldShowFirstRun({
-      storage,
-      sessionStorageRef: memoryStorage(FIRST_RUN_SESSION_KEY),
-      location: { search: '' },
-    }),
-    true,
-  );
-
-  // A cleared/hard-reset profile shows it again — an accepted, documented cost.
-  setFirstRunSuppressed(true, storage);
-  assert.equal(
-    shouldShowFirstRun({
-      storage: memoryStorage(FIRST_RUN_STORAGE_KEY),
-      sessionStorageRef: memoryStorage(FIRST_RUN_SESSION_KEY),
-      location: { search: '' },
-    }),
-    true,
-  );
-});
-
-test('welcome params work in both directions and outrank both suppressions', () => {
+test('?welcome=1 outranks both suppressions; welcome=0, embed and share links keep it shut', () => {
   const suppressed = memoryStorage(FIRST_RUN_STORAGE_KEY, 'suppressed');
   const dismissed = memoryStorage(FIRST_RUN_SESSION_KEY, 'dismissed');
-  // ?welcome=1 replays past the checkbox AND past a session dismissal.
+  // ?welcome=1 opens it past the checkbox AND past a session dismissal.
   assert.equal(
     shouldShowFirstRun({
       storage: suppressed,
@@ -122,12 +90,37 @@ test('welcome params work in both directions and outrank both suppressions', () 
     }),
     true,
   );
-  // ?welcome=0 suppresses a session that would otherwise see it.
   assert.equal(
     shouldShowFirstRun({ ...fresh(), location: { search: '?welcome=0' } }),
     false,
+    'welcome=0',
   );
-  // A share link outranks everything, including the replay hatch.
+  assert.equal(
+    shouldShowFirstRun({ ...fresh(), location: { search: '?embed=1' } }),
+    false,
+    'embed',
+  );
+  assert.equal(
+    shouldShowFirstRun({
+      ...fresh(),
+      location: { search: '?embed=1&welcome=1' },
+    }),
+    false,
+    'an embedded globe stays shut even when asked',
+  );
+  const previousEmbed = globalThis.GEV_EMBED_INLINE;
+  globalThis.GEV_EMBED_INLINE = true;
+  try {
+    assert.equal(
+      shouldShowFirstRun({ ...fresh(), location: { search: '?welcome=1' } }),
+      false,
+      'inline embed',
+    );
+  } finally {
+    if (previousEmbed === undefined) delete globalThis.GEV_EMBED_INLINE;
+    else globalThis.GEV_EMBED_INLINE = previousEmbed;
+  }
+  // A share link outranks everything, including the switch.
   assert.equal(
     shouldShowFirstRun({
       hasShareState: true,
@@ -142,7 +135,7 @@ test('a share link never sees the launcher — its author already chose the view
   assert.equal(shouldShowFirstRun({ hasShareState: true, ...fresh() }), false);
 });
 
-test('privacy-restricted storage fails open and every write stays best-effort', () => {
+test('privacy-restricted storage changes nothing and every write stays best-effort', () => {
   const blocked = {
     getItem: () => {
       throw new Error('blocked');
@@ -155,14 +148,26 @@ test('privacy-restricted storage fails open and every write stays best-effort', 
     },
   };
   assert.equal(
-    shouldShowFirstRun({ storage: blocked, sessionStorageRef: blocked }),
+    shouldShowFirstRun({
+      storage: blocked,
+      sessionStorageRef: blocked,
+      location: { search: '' },
+    }),
+    false,
+  );
+  assert.equal(
+    shouldShowFirstRun({
+      storage: blocked,
+      sessionStorageRef: blocked,
+      location: { search: '?welcome=1' },
+    }),
     true,
   );
   assert.doesNotThrow(() => setFirstRunSuppressed(true, blocked));
   assert.doesNotThrow(() => rememberFirstRunSessionDismissed(blocked));
 });
 
-test('a THROWING storage getter still fails open — Safari private mode', () => {
+test('a THROWING storage getter does not escape — Safari private mode', () => {
   // The harder case, and the one a default parameter cannot survive: it is not
   // getItem that throws, it is reading `globalThis.localStorage` AT ALL. A
   // default like `storage = globalThis.localStorage` evaluates that getter
@@ -189,8 +194,13 @@ test('a THROWING storage getter still fails open — Safari private mode', () =>
     );
     assert.equal(
       shouldShowFirstRun({ location: { search: '' } }),
+      false,
+      'no switch, no card, whatever the storage does',
+    );
+    assert.equal(
+      shouldShowFirstRun({ location: { search: '?welcome=1' } }),
       true,
-      'a visitor whose storage throws must still SEE the launcher',
+      'a visitor whose storage throws still gets the card when it is asked for',
     );
     assert.doesNotThrow(() => setFirstRunSuppressed(true));
     assert.doesNotThrow(() => setFirstRunSuppressed(false));
@@ -228,7 +238,7 @@ test('no storage is touched from a default parameter position', () => {
   );
   const resolver = code.slice(
     code.indexOf('function resolveStore'),
-    code.indexOf('function readStored'),
+    code.indexOf('function writeStored'),
   );
   assert.equal(
     [...resolver.matchAll(/globalThis\.(local|session)Storage/g)].length,
@@ -239,7 +249,8 @@ test('no storage is touched from a default parameter position', () => {
     resolver,
     /try \{[\s\S]*globalThis\.sessionStorage[\s\S]*\} catch/,
   );
-  assert.match(code, /function readStored\(kind, injected, key\)/);
+  // The show rule reads no storage any more; only the writers remain.
+  assert.doesNotMatch(code, /function readStored/);
   assert.match(code, /function writeStored\(kind, injected, key, value\)/);
 });
 
@@ -1000,7 +1011,7 @@ test('the launcher keeps focus, restores it, and never disables the focused butt
   assert.match(keyboard, /addEventListener\('keydown', onKeyDown, true\)/);
 });
 
-test('the DISPLAY rail starts collapsed on a first run, and a stored choice wins', () => {
+test('the DISPLAY rail starts collapsed on a first run, and a stored choice wins', async () => {
   const ui = fs.readFileSync(
     new URL('./ui/panelPositionControls.js', import.meta.url),
     'utf8',
@@ -1010,8 +1021,8 @@ test('the DISPLAY rail starts collapsed on a first run, and a stored choice wins
   // while competing with the mission card for the one first impression there is.
   assert.match(
     ui,
-    /if \(panelId === 'pp-toggles' && stored === null\) collapsed = true;/,
-    'first run must leave DISPLAY collapsed',
+    /if \(panelId === 'pp-toggles' && stored === null && !startLayout\?\.open\)\s+collapsed = true;/,
+    'first run must leave DISPLAY collapsed (unless a start layout opens it)',
   );
   // The first-run default may only apply when NOTHING is stored: a visitor who
   // opened the rail keeps it open, and one who closed it keeps it closed.
@@ -1027,6 +1038,34 @@ test('the DISPLAY rail starts collapsed on a first run, and a stored choice wins
     guard.indexOf("stored === '0'") < guard.indexOf('pp-toggles'),
     'the stored-state reads must come before the first-run default',
   );
+  // Since 2026-11-30 the owner's start (src/startState.js) decides the panels
+  // at every start: with it on, a start layout turns the stored reads off
+  // before they run; with it off there is no start layout and the stored
+  // choice wins as above.
+  const restore = ui.slice(ui.indexOf('_restorePanelCollapsedState('));
+  assert.ok(
+    restore.indexOf('if (startLayout) allowStored = false;') >= 0 &&
+      restore.indexOf('if (startLayout) allowStored = false;') <
+        restore.indexOf('if (allowStored) {'),
+    "the owner's start must switch the stored reads off before they run",
+  );
+  const { OWNER_START_ON, setOwnerStartOnForTests, startPanelLayout } =
+    await import('./startState.js');
+  assert.equal(OWNER_START_ON, true);
+  try {
+    // Owner's start on (today): DISPLAY collapsed, UTILITIES and CCTV open,
+    // whatever is stored.
+    setOwnerStartOnForTests(true);
+    assert.deepEqual(startPanelLayout('pp-toggles'), { open: false });
+    assert.deepEqual(startPanelLayout('utilities-panel'), { open: true });
+    assert.deepEqual(startPanelLayout('cctv-panel'), { open: true });
+    // Off: no start layout, so the stored choice wins.
+    setOwnerStartOnForTests(false);
+    assert.equal(startPanelLayout('pp-toggles'), null);
+    assert.equal(startPanelLayout('cctv-panel'), null);
+  } finally {
+    setOwnerStartOnForTests(null);
+  }
 });
 
 // ── Voice: instruction-only, tool schema unchanged ─────────────────────
@@ -1110,10 +1149,11 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
   // Pistes extend the generated layer enums and alias hint; voice geometry
   // adds the analyst area scopes and the osm-places layer.
   // control_cockpit states the own-layer entry rule (Contacts not required).
-  assert.equal(block.length, 31372, 'serialized tool schema length drifted');
+  // The rename to Mixantir changes only the app's name in six descriptions.
+  assert.equal(block.length, 31369, 'serialized tool schema length drifted');
   assert.equal(
     crypto.createHash('sha256').update(block).digest('hex'),
-    '7f593e78c232db972b04441f830b6a60f93916a6e5bc5a68eca7422cd1035508',
+    'a36506dc55624e011d321ed98357efb3d7879125c08de566ff062b3eb2aa90e5',
     'the first-run missions must ride EXISTING tools: no schema edit, no cache bust',
   );
   const instructions = fs.readFileSync(

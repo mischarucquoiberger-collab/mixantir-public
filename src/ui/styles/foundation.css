@@ -600,6 +600,12 @@ body.cockpit-mode #cockpit-cloud-effects.active {
   user-select: none;
 }
 
+/* The left panel stack also sits at 100 and comes later in the page, so it
+   would cover the open sound popup's lower switches. */
+#title-bar:has(#sound-control.is-open) {
+  z-index: 101;
+}
+
 #title-bar .title-glow {
   position: absolute;
   top: -20px;
@@ -624,33 +630,29 @@ body.cockpit-mode #cockpit-cloud-effects.active {
   position: relative;
 }
 
-#title-bar .title-logo {
+/* The lettering is a button: back to live at the start view. */
+#title-bar button.title-home {
   position: relative;
   display: block;
-  width: 52px;
-  height: auto;
-  filter: drop-shadow(0 0 12px rgba(0, 246, 255, 0.5));
-}
-
-/* The logo is a button: back to live at the start view. */
-#title-bar button.title-logo {
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
+  letter-spacing: inherit;
+  text-shadow: inherit;
   cursor: pointer;
   pointer-events: auto;
 }
 
-#title-bar button.title-logo:focus-visible {
+#title-bar button.title-home:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
-  border-radius: 8px;
+  border-radius: 4px;
 }
 
-#title-bar .title-logo::before,
-#title-bar .title-logo::after {
+#title-bar .title-home::before,
+#title-bar .title-home::after {
   --radio-broadcast-opacity: 0.28;
   content: '';
   position: absolute;
@@ -668,20 +670,20 @@ body.cockpit-mode #cockpit-cloud-effects.active {
   transform-origin: 50% 100%;
 }
 
-#title-bar .title-logo::after {
+#title-bar .title-home::after {
   --radio-broadcast-opacity: 0.17;
   top: -15px;
   width: 27px;
   height: 13px;
 }
 
-#title-bar.radio-broadcasting .title-logo::before,
-#title-bar.radio-broadcasting .title-logo::after {
+#title-bar.radio-broadcasting .title-home::before,
+#title-bar.radio-broadcasting .title-home::after {
   opacity: var(--radio-broadcast-opacity);
   animation: title-radio-broadcast 1.8s ease-in-out infinite;
 }
 
-#title-bar.radio-broadcasting .title-logo::after {
+#title-bar.radio-broadcasting .title-home::after {
   animation-delay: 0.28s;
 }
 
@@ -698,8 +700,8 @@ body.cockpit-mode #cockpit-cloud-effects.active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #title-bar.radio-broadcasting .title-logo::before,
-  #title-bar.radio-broadcasting .title-logo::after {
+  #title-bar.radio-broadcasting .title-home::before,
+  #title-bar.radio-broadcasting .title-home::after {
     animation: none;
   }
 }

@@ -1,9 +1,188 @@
-import { CAMERA_SEEDS } from './policy.js';
+import { CAMERA_SEEDS, CATALOG_RETRY_DELAY_MS } from './policy.js';
 import {
   lookupModelSpec,
   horizontalFovRangeDeg,
   fixedHorizontalFovDeg,
 } from './modelSpecs.js';
+
+const PACK_NOTE_KEY_ENV = /^[A-Z][A-Z0-9_]{2,63}$/;
+const PACK_NOTE_PACK = /^[a-z0-9-]{1,40}$/;
+const PACK_NOTE_REJECTED_ERROR = /^http-(400|401|403)$/;
+const PACK_NOTES_MAX = 16;
+
+/**
+ * The panel note for a camera list that could not be read twice in a row:
+ * the built-in sample cameras are shown instead (D17).
+ */
+export const CAMERA_LIST_NOTE = Object.freeze({
+  pack: 'camera-list',
+  title: '',
+  kind: 'list-unavailable',
+  keyEnv: '',
+});
+
+/**
+ * The same note in LIVE ONLY mode: no sample camera is shown there (SPEC
+ * 22.4), so the note says only that the list could not be read.
+ */
+export const CAMERA_LIST_NOTE_LIVE = Object.freeze({
+  ...CAMERA_LIST_NOTE,
+  live: true,
+});
+
+/**
+ * The panel note for a live list the server read with no camera on air:
+ * NO LIVE CAMERA ON AIR, and how to see the snapshot cameras (SPEC 22.4).
+ */
+export const NO_LIVE_CAMERA_NOTE = Object.freeze({
+  pack: 'camera-list',
+  title: '',
+  kind: 'no-live',
+  keyEnv: '',
+});
+
+/**
+ * The server's `live` summary of a live list (SPEC 22.3), as whole counts and
+ * booleans, or null when the answer carries none.
+ * @param {unknown} live
+ */
+export function liveSummaryFrom(live) {
+  if (!live || typeof live !== 'object') return null;
+  const count = (value) =>
+    Number.isFinite(Number(value)) && Number(value) >= 0
+      ? Math.floor(Number(value))
+      : 0;
+  return Object.freeze({
+    enabled: live.enabled !== false,
+    complete: live.complete !== false,
+    // SPEC 22.12: the census's fast pass is through. An older server sends
+    // no `ready`: then its `complete` stands in.
+    ready:
+      live.ready === undefined ? live.complete !== false : live.ready !== false,
+    total: count(live.total),
+    on: count(live.on),
+    off: count(live.off),
+    unknown: count(live.unknown),
+  });
+}
+
+/** A kept answer older than this is not used (SPEC 22.12). */
+export const PREFETCH_MAX_AGE_MS = 60000;
+
+/**
+ * A kept list answer (`_prefetchedCatalog`), when it was made with this
+ * LIVE ONLY choice and is at most PREFETCH_MAX_AGE_MS old (one without a
+ * time was made just now, by the layer's own watch); otherwise null.
+ */
+export function usablePrefetch(prefetched, liveOnly, now = Date.now()) {
+  if (!prefetched || prefetched.liveOnly !== liveOnly) return null;
+  if (!Array.isArray(prefetched.data?.sources)) return null;
+  if (
+    Number.isFinite(prefetched.at) &&
+    now - prefetched.at > PREFETCH_MAX_AGE_MS
+  )
+    return null;
+  return prefetched;
+}
+
+/**
+ * Waits `promise`, or rejects with the signal's reason as soon as it aborts.
+ * @param {Promise<unknown>} promise
+ * @param {AbortSignal|undefined} signal
+ */
+function abortable(promise, signal) {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+/**
+ * Waits `ms`, or rejects with the signal's reason as soon as it aborts.
+ * @param {number} ms
+ * @param {AbortSignal|undefined} signal
+ * @returns {Promise<void>}
+ */
+function pauseUnlessAborted(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', stop);
+      resolve();
+    }, ms);
+    timer.unref?.();
+    signal?.addEventListener('abort', stop, { once: true });
+  });
+}
+
+/**
+ * The camera packs whose key is not set or was refused by the provider, from
+ * the `packs` rows of `/api/cctv/sources`. Pure. Only variable names are kept,
+ * never a value. `keyRejected` is believed when the server sends it; a server
+ * that predates the field is read by its error (HTTP 400, 401 or 403 with a
+ * key set). An optional key that is simply not set needs no note.
+ * @param {unknown} packs
+ * @returns {ReadonlyArray<{pack: string, title: string,
+ *   kind: 'key-missing'|'key-rejected', keyEnv: string}>}
+ */
+export function packNotesFrom(packs) {
+  const notes = [];
+  if (Array.isArray(packs)) {
+    for (const row of packs) {
+      if (notes.length >= PACK_NOTES_MAX) break;
+      if (!row || typeof row !== 'object') continue;
+      const { pack, keyEnv } = row;
+      if (typeof keyEnv !== 'string' || !PACK_NOTE_KEY_ENV.test(keyEnv))
+        continue;
+      if (typeof pack !== 'string' || !PACK_NOTE_PACK.test(pack)) continue;
+      const rejected =
+        typeof row.keyRejected === 'boolean'
+          ? row.keyRejected
+          : row.state === 'error' &&
+            row.keySet === true &&
+            PACK_NOTE_REJECTED_ERROR.test(String(row.lastError ?? ''));
+      const kind = rejected
+        ? 'key-rejected'
+        : row.state === 'key-missing'
+          ? 'key-missing'
+          : '';
+      if (!kind) continue;
+      notes.push(
+        Object.freeze({
+          pack,
+          title: String(row.title || row.pack)
+            .trim()
+            .slice(0, 40),
+          kind,
+          keyEnv,
+        }),
+      );
+    }
+  }
+  return Object.freeze(notes);
+}
 
 /**
  * Applies datasheet enrichment to a camera in place: when it names a known
@@ -118,20 +297,115 @@ export function createCatalog({ state: layerState, services, parts, source }) {
   }
 
   /**
-   * Fetches configured camera sources from the backend.
+   * Fetches configured camera sources from the backend. A read that fails is
+   * asked for once more after CATALOG_RETRY_DELAY_MS (the server's catalog
+   * load is single-flight and its provider calls are budgeted); when that fails
+   * too, the panel is told through the `list-unavailable` note and the caller
+   * falls back to the sample cameras. An abort is thrown on, also while
+   * waiting.
    * @returns {Promise<Object[]>} Array of raw source objects, or empty on failure.
    */
 
-  async function loadCameraSources() {
+  /**
+   * Waits for a warm ask still in flight (SPEC 22.12). Its answer is taken
+   * when it is a list; when it failed or was given up, this read asks
+   * itself. Aborting `signal` throws on.
+   */
+  async function adoptFlight(flight, signal) {
     try {
-      const signal = layerState._sourceAbort?.signal;
-      const data = await source.getCatalog({ signal });
-      signal?.throwIfAborted();
-      if (!Array.isArray(data?.sources)) return [];
-      return data.sources;
+      const data = await abortable(flight.promise, signal);
+      if (Array.isArray(data?.sources)) return data;
     } catch (error) {
-      if (error?.name === 'AbortError') throw error;
-      return [];
+      if (signal?.aborted) throw error;
+    }
+    return source.getCatalog({ signal, liveOnly: flight.liveOnly });
+  }
+
+  async function readCameraSources(liveOnly, signal) {
+    const prefetched = usablePrefetch(layerState._prefetchedCatalog, liveOnly);
+    layerState._prefetchedCatalog = null;
+    // SPEC 22.12: the warm ask still in flight is waited for, not repeated.
+    const flight =
+      !prefetched && layerState._prefetchInFlight?.liveOnly === liveOnly
+        ? layerState._prefetchInFlight
+        : null;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const data =
+          attempt === 1 && prefetched
+            ? prefetched.data
+            : attempt === 1 && flight
+              ? await adoptFlight(flight, signal)
+              : await source.getCatalog({ signal, liveOnly });
+        signal?.throwIfAborted();
+        layerState._listAnsweredAt =
+          attempt === 1 && prefetched && Number.isFinite(prefetched.at)
+            ? prefetched.at
+            : Date.now();
+        const sources = Array.isArray(data?.sources) ? data.sources : [];
+        const notes = packNotesFrom(data?.packs);
+        const live = liveOnly ? liveSummaryFrom(data?.live) : null;
+        layerState._liveCensus = live;
+        layerState._liveListReadFailed = false;
+        // An empty live list is an answer, not a failure: no sample camera.
+        // It says NO LIVE CAMERA ON AIR only once the server has checked
+        // (SPEC 22.14); until then the panel says it is checking.
+        layerState._packNotes =
+          liveOnly && !sources.length && live?.ready !== false
+            ? Object.freeze([NO_LIVE_CAMERA_NOTE, ...notes])
+            : notes;
+        return sources;
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        if (attempt >= 2) {
+          layerState._liveCensus = null;
+          // A live list that could not be read is asked again soon, like a
+          // not-ready answer (lifecycle.js, SPEC 22.12).
+          layerState._liveListReadFailed = liveOnly;
+          layerState._packNotes = Object.freeze([
+            liveOnly ? CAMERA_LIST_NOTE_LIVE : CAMERA_LIST_NOTE,
+          ]);
+          return [];
+        }
+      }
+      await pauseUnlessAborted(CATALOG_RETRY_DELAY_MS, signal);
+    }
+  }
+
+  /**
+   * Reads the camera list for the current LIVE ONLY choice. A change of the
+   * choice while the read is in flight cancels it and asks again, so the
+   * list read always matches the last choice (`_loadedLiveOnly`). Aborting
+   * the layer's source signal (destroy, re-init) throws on. The panel's
+   * `catalogLoading` belongs to init (lifecycle.js), which holds it from
+   * before this read until the records are in place (SPEC 22.8).
+   */
+  async function loadCameraSources() {
+    const signal = layerState._sourceAbort?.signal;
+    for (;;) {
+      signal?.throwIfAborted();
+      const liveOnly = layerState._liveOnly === true;
+      const request = new AbortController();
+      const forward = () => request.abort(signal.reason);
+      signal?.addEventListener('abort', forward, { once: true });
+      layerState._catalogRequest = {
+        liveOnly,
+        abort: () => request.abort(),
+      };
+      try {
+        const sources = await readCameraSources(liveOnly, request.signal);
+        if (liveOnly === (layerState._liveOnly === true)) {
+          layerState._loadedLiveOnly = liveOnly;
+          return sources;
+        }
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        if (!request.signal.aborted) throw error;
+        // The choice changed while asking: ask again with the new one.
+      } finally {
+        signal?.removeEventListener('abort', forward);
+        layerState._catalogRequest = null;
+      }
     }
   }
 
@@ -243,6 +517,8 @@ export function createCatalog({ state: layerState, services, parts, source }) {
         code: String(source.code || ''),
         sourceUrl: String(source.sourceUrl || ''),
         browserMediaUrl: String(source.browserMediaUrl || ''),
+        // A video camera that also lists a still: the wall shows it by that.
+        hasStill: source.hasStill === true,
         accuracyM: parts.model.safeNumber(source.accuracyM, NaN),
         positionSource: String(source.positionSource || ''),
         // Shipped precompute (see server/providers/cctv/groundHeights.js).
@@ -277,6 +553,7 @@ export function createCatalog({ state: layerState, services, parts, source }) {
     seedCatalog,
     cityIdByName,
     loadCameraSources,
+    readCameraSources,
     buildCatalogFromSources,
   };
 }

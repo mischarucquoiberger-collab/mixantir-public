@@ -763,7 +763,8 @@ html:not([lang='en'])
       .feed-stale,
       .feed-partial,
       .feed-fallback,
-      .feed-unavailable
+      .feed-unavailable,
+      .feed-key-required
     )
   )
   .data-count-empty {
@@ -822,7 +823,8 @@ html:not([lang='en'])
     .feed-stale,
     .feed-partial,
     .feed-fallback,
-    .feed-unavailable
+    .feed-unavailable,
+    .feed-key-required
   ) {
   min-width: 72px;
 }
@@ -860,6 +862,47 @@ html:not([lang='en'])
   border-color: rgba(255, 92, 92, 0.78);
   background: rgba(255, 60, 60, 0.1);
   box-shadow: 0 0 10px rgba(255, 60, 60, 0.12);
+}
+
+/* A lit layer that only waits for its key is guidance, not a fault: the
+   amber of the other guidance states, and the width of the status chips. */
+.data-toggle-btn.feed-key-required {
+  min-width: 82px;
+  letter-spacing: 0.8px;
+  white-space: nowrap;
+}
+
+.data-toggle-btn.active.feed-key-required {
+  color: #ffd27a;
+  border-color: rgba(255, 190, 82, 0.75);
+  background: rgba(255, 174, 51, 0.1);
+  box-shadow: 0 0 10px rgba(255, 174, 51, 0.12);
+}
+
+/* A long translated key chip (SCHLÜSSEL ERFORDERLICH) must not split the
+   layer name inside a word. The chip column gets its one-line width first, as
+   long as the name keeps room for its longest word; only when it does not
+   does the chip wrap between its words. Rows with room look as before. */
+html:not([lang='en'])
+  .data-toggle-row:not(.data-toggle-row--count-line)
+  .data-toggle-top:has(.data-toggle-btn.feed-key-required) {
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) auto;
+}
+
+html:not([lang='en'])
+  .data-toggle-top:has(.data-toggle-btn.feed-key-required)
+  .data-toggle-btn.feed-key-required {
+  flex-shrink: 1;
+  white-space: normal;
+}
+
+/* The name's longest word is then its narrowest line, so the word stays
+   whole (automatic hyphenation would make a fragment of it the minimum). */
+html:not([lang='en'])
+  .data-toggle-top:has(.data-toggle-btn.feed-key-required)
+  .data-name {
+  hyphens: manual;
 }
 
 .data-toggle-meta {

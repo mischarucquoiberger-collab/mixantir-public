@@ -1,0 +1,471 @@
+/* Jarvis (SPEC 24.2, 27.4 and 27.6): the stage of the entrance, the dock
+   in the bottom dock and the place of the owner's talk. Loaded by
+   JarvisDock.vue. Nothing here applies while Jarvis is off: every rule needs
+   #jarvis-stage, .jarvis-dock, #jarvis-talk, .jarvis-scrim,
+   .jarvis-talk-actions or the body's data-jarvis and data-jarvis-talk. */
+
+/* ── The stage: the veil and the greeting's words, above everything but the
+   opening (#mx-intro, 9000) and dialogs (the top layer). ── */
+#jarvis-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 8000;
+  pointer-events: none;
+}
+.jarvis-veil {
+  position: absolute;
+  inset: 0;
+  /* Darker behind the orb, so the app's globe does not show through his
+     dark sphere, and the app still felt at the edges. The circle is the
+     orb's footprint (src/jarvis/orbFrame.js stageOrb: centred across, 42%
+     down, radius min(42vh, 50vw) - 8px); JarvisStage.vue sets both levels
+     (the edge is JARVIS_LEVELS.veil) and fades the element between 0 and 1. */
+  background: radial-gradient(
+    circle calc(min(42vh, 50vw) - 8px) at 50% 42%,
+    rgba(0, 0, 0, var(--jarvis-veil-core, 0.92)) 72%,
+    rgba(0, 0, 0, var(--jarvis-veil-edge, 0.72)) 120%
+  );
+  opacity: 0;
+  transition-property: opacity;
+  transition-timing-function: ease-in-out;
+}
+/* While dark, a press lands on the veil (and ends the entrance), not on the
+   globe under it. */
+#jarvis-stage[data-veil='on'] .jarvis-veil {
+  pointer-events: auto;
+}
+/* The words sit in the band under the orb's footprint (the stage's bottom
+   16%); JarvisStage.vue sets the exact top. They are the owner's caption
+   (his mountCaption puts .jarvis-ui on the element): his face, size and
+   colour from talk.css; only the place is the app's (his page.css .caption). */
+.jarvis-caption {
+  position: absolute;
+  top: calc(84% + 0.5rem);
+  left: 50%;
+  box-sizing: border-box;
+  width: min(46rem, calc(100vw - 3rem));
+  margin: 0;
+  transform: translateX(-50%);
+  font-size: var(--text-reply);
+  line-height: var(--reply-lh);
+  text-align: center;
+  text-wrap: balance;
+  opacity: 0;
+  transition-property: opacity;
+  transition-timing-function: ease-in-out;
+}
+#jarvis-stage[data-veil='on'] .jarvis-caption {
+  opacity: 1;
+}
+
+/* ── The dock: a round button at the dock's centre; the orb's frame draws
+   the orb over it and ignores the pointer. Only the desktop dock layout has
+   the dock (omnibar-dock.css); elsewhere the button is not there. ── */
+.jarvis-dock {
+  display: none;
+}
+body:not(.mobile-shell):not(.cockpit-mode):not(.scene-playback-mode):not(
+    .ui-clean-view
+  ):not(.recording-mode):where(:has(#command-dock > #gev-voice-control)) {
+  /* One size for the button and the small orb (the orb takes the button's
+     box): 80 px gives the shell about 46 px and its rings room inside the
+     disc, and halves to whole device pixels at DPR 1 and 2. */
+  --jarvis-dock-size: 80px;
+
+  #command-dock > .jarvis-dock {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 160;
+    display: block;
+    width: var(--jarvis-dock-size);
+    height: var(--jarvis-dock-size);
+    transform: translate(-50%, -50%);
+    /* Measured for the orb's flight, but not shown before it lands. */
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  /* The flight's last 250 ms of its 900 (LAND_MS in src/jarvis/orbFrame.js,
+     settleMs in src/jarvis/timeline.js): the disc and its ring fade in under
+     the landing orb. The orb keeps its full light all the way down; LAND_MS
+     only times this fade. Not pressable before it is docked. */
+  &[data-jarvis='settling'] #command-dock > .jarvis-dock {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 250ms linear 650ms;
+  }
+  /* Docked (a skip too): there at once. */
+  &[data-jarvis='docked'] #command-dock > .jarvis-dock {
+    opacity: 1;
+    visibility: visible;
+    transition: none;
+  }
+  &[data-jarvis='docked'] #command-dock > .jarvis-dock .jarvis-dock-button {
+    pointer-events: auto;
+  }
+  /* The talk open: the button stands at the talk's orb (JarvisDock.vue moves
+     it with the orb, 320 ms as the frame's talk()), without its disc: his
+     orb has none. */
+  &[data-jarvis='docked'] #command-dock > .jarvis-dock .jarvis-dock-button {
+    transition:
+      transform 320ms cubic-bezier(0.65, 0, 0.25, 1),
+      background-color 200ms ease,
+      border-color 200ms ease,
+      box-shadow 200ms ease;
+  }
+  &[data-jarvis='docked'][data-jarvis-talk='open']
+    #command-dock
+    > .jarvis-dock
+    .jarvis-dock-button {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+  &[data-jarvis-talk='open'] #command-dock > .jarvis-dock .jarvis-dock-ring {
+    opacity: 0;
+  }
+  /* The fold: the disc and its ring stay away while the orb comes down
+     (320 ms), then fade in under it as at the landing (250 ms linear).
+     JarvisDock.vue marks the fold for those 570 ms; the rise takes them
+     away at once, as above. The disc is a gradient, which does not fade:
+     for the fold it is drawn by ::before, which does. */
+  &[data-jarvis='docked']
+    #command-dock
+    > .jarvis-dock[data-folding='true']
+    .jarvis-dock-button {
+    background: transparent;
+    transition:
+      transform 320ms cubic-bezier(0.65, 0, 0.25, 1),
+      border-color 250ms linear 320ms,
+      box-shadow 250ms linear 320ms;
+  }
+  &[data-jarvis='docked']
+    #command-dock
+    > .jarvis-dock[data-folding='true']
+    .jarvis-dock-button::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--jarvis-dock-disc);
+    pointer-events: none;
+    animation: jarvis-dock-disc-in 250ms linear 320ms both;
+  }
+  #command-dock > .jarvis-dock[data-folding='true'] .jarvis-dock-ring {
+    transition: opacity 250ms linear 320ms;
+  }
+  /* The chat panel (History) or the voice panel open: the orb stands aside,
+     at the dock's start, clear of the panel that opens upward. */
+  &[data-jarvis='docked']:is(
+      :has(#gev-voice-control[data-chat-open='true']),
+      :has(#gev-voice-panel:not([hidden]))
+    )
+    #command-dock
+    > .jarvis-dock {
+    --jarvis-dock-size: 56px;
+    left: auto;
+    inset-inline-end: calc(100% + 12px);
+    transform: translateY(-50%);
+  }
+
+  /* While his talk takes the bar's place (SPEC 27.6) the voice control is
+     only the home of its panels (the chat, the voice settings, the cards):
+     no box of its own, and presses pass to the globe. */
+  &[data-jarvis-talk] #command-dock {
+    pointer-events: none;
+  }
+  &[data-jarvis-talk] #command-dock > :not(#gev-voice-control) {
+    pointer-events: auto;
+  }
+  &[data-jarvis-talk] #command-dock > #gev-voice-control {
+    border-color: transparent;
+    outline: none;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    pointer-events: none;
+  }
+  /* Nor the old bar's listening pulse on that box (omnibar-dock.css): an
+     animation outweighs the border's reset above, so it is stopped here, one
+     attribute more specific than the pulse's rule. The live conversation's
+     state is his one line (SPEC 27.6.2). */
+  &[data-jarvis-talk] #command-dock > #gev-voice-control[data-assistant-mode] {
+    animation: none;
+  }
+  &[data-jarvis-talk] #command-dock > #gev-voice-control::before,
+  &[data-jarvis-talk] #command-dock > #gev-voice-control::after {
+    content: none;
+    display: none;
+  }
+  &[data-jarvis-talk] #command-dock > #gev-voice-control > * {
+    pointer-events: auto;
+  }
+}
+
+/* ── The owner's talk (his conversation on #jarvis-talk), his scrim and the
+   two text buttons under his line. His talk.css styles everything inside;
+   the app gives only the place: the line where the bar was, the exchange
+   above it, the orb above the exchange (JarvisDock.vue). ── */
+.jarvis-scrim {
+  position: fixed;
+  inset: 0;
+  /* Over the globe, the HUD read-outs and the panels (all under 2100),
+     under the orb's frame and his talk (7990). */
+  z-index: 7980;
+  pointer-events: none;
+  /* Under the talk's orb, a soft round darkening of 1.5 times its size (at
+     most 0.6 black at its heart; JarvisDock.vue sets --jarvis-orb-x, -y and
+     -r), so his halo reads on the bright globe as on his black page. */
+  /* His page.css scrim (a radial fall-off from the bottom centre, about 0.8
+     black at its heart), stretched to the app's taller group: on his page
+     the talk stands on the window's foot, here it is lifted over the dock,
+     so with his 50% the answer stood where his fall-off is already at 0.3.
+     The heart now reaches the exchange's top and the fall-off ends above the
+     talk's orb: JarvisDock.vue sets --jarvis-scrim-ry to 1.2 times the
+     distance from the window's foot to the orb's top. */
+  background:
+    radial-gradient(
+      circle var(--jarvis-orb-r, 0px) at var(--jarvis-orb-x, 50%)
+        var(--jarvis-orb-y, 0px),
+      rgba(0, 0, 0, 0.6) 0%,
+      rgba(0, 0, 0, 0.52) 35%,
+      rgba(0, 0, 0, 0.26) 68%,
+      rgba(0, 0, 0, 0) 100%
+    ),
+    radial-gradient(
+      ellipse max(64vw, 44rem) var(--jarvis-scrim-ry, 78vh) at 50% 100%,
+      rgba(0, 0, 0, 0.82) 0%,
+      rgba(0, 0, 0, 0.8) 46%,
+      rgba(0, 0, 0, 0.72) 58%,
+      rgba(0, 0, 0, 0.42) 72%,
+      rgba(0, 0, 0, 0.12) 88%,
+      rgba(0, 0, 0, 0) 100%
+    );
+  opacity: 0;
+  /* His 320 ms and his ease, both ways (page.css .scrim). */
+  transition: opacity 320ms cubic-bezier(0.65, 0, 0.25, 1);
+}
+.jarvis-scrim[data-open='true'] {
+  opacity: 1;
+}
+body[data-jarvis-talk] {
+  /* The talk's foot over the window's foot: the line where the bar was, the
+     hint under it, then the two text buttons. */
+  --jarvis-talk-bottom: calc(var(--omnibar-dock-raised, 74px) + 2.25rem);
+}
+#jarvis-talk {
+  position: fixed;
+  z-index: 7990;
+  left: 0;
+  right: 0;
+  bottom: var(--jarvis-talk-bottom);
+  height: var(--talk-h);
+  padding: var(--talk-head) 1.5rem 0;
+}
+/* The rows (SPEC 27.5) stand one --talk-gap over the line and take no room
+   from the exchange: his exchange keeps its height and its words their
+   place (src/jarvis/talk/mount.js sets --jarvis-rows-bottom, the distance
+   from the talk's foot to the line's top, as the line grows). While rows
+   show, the exchange's words step back so the two never stand on each
+   other; they come back when the rows go. */
+#jarvis-talk .jarvis-talk__rows {
+  position: absolute;
+  left: 1.5rem;
+  right: 1.5rem;
+  bottom: calc(
+    var(--jarvis-rows-bottom, calc(var(--line-h) + var(--talk-hint))) +
+      var(--talk-gap)
+  );
+  width: auto;
+  max-width: none;
+  margin: 0;
+}
+#jarvis-talk .jarvis-talk__exchange {
+  transition: opacity 160ms ease;
+}
+/* While the orb moves (the rise's 320 ms; closed, his sheet takes the
+   pointer from all of it) nothing of the talk takes a press: its column,
+   rows and hint lie on the rising orb's path, and the orb's button is what
+   a press there means. Keys still go to the line at once. JarvisDock.vue
+   sets data-settled when the move is over. */
+#jarvis-talk:not([data-settled='true']) > * {
+  pointer-events: none;
+}
+#jarvis-talk:has(.jarvis-rows:not([style*='display: none']))
+  .jarvis-talk__exchange {
+  opacity: 0;
+}
+/* His two text buttons, centred under the hint, 1.5rem apart. */
+.jarvis-talk-actions {
+  position: fixed;
+  z-index: 7990;
+  left: 50%;
+  top: calc(100% - var(--jarvis-talk-bottom) + 0.25rem);
+  display: flex;
+  gap: 1.5rem;
+  transform: translateX(-50%);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 220ms ease,
+    visibility 0s linear 220ms;
+}
+/* His .text-button exactly (talk.css), over the kit's button: ash, paper
+   under the pointer, no box, his small size. */
+.jarvis-talk-actions .text-button {
+  appearance: none;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 0.25rem 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ash);
+  font-family: var(--serif);
+  font-size: var(--text-small);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: normal;
+  text-transform: none;
+  text-shadow: none;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+.jarvis-talk-actions .text-button:is(:hover, :focus-visible) {
+  color: var(--paper);
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.jarvis-talk-actions .text-button:focus-visible {
+  outline: 1px solid var(--paper) !important;
+  outline-offset: 4px;
+}
+/* Until the orb has risen to the talk's place the row takes no press: it
+   lies where the rising orb passes, and the orb is what one presses
+   (SPEC 27.4.2). JarvisDock.vue sets data-settled once the move is over. */
+.jarvis-talk-actions:not([data-settled='true']) {
+  pointer-events: none;
+}
+.jarvis-talk-actions[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 320ms cubic-bezier(0.65, 0, 0.25, 1),
+    visibility 0s;
+}
+.jarvis-live-line {
+  text-align: center;
+}
+/* His five exchange lines while the talk's orb stands clear of the top bar
+   and the HUD's read-outs: measured at 1220x756 with the hint on two lines,
+   the orb's top is 74 px under the top bar (y 122) and clear of the HUD
+   summary beside it; it reaches the bar at about 670 px of height. Under
+   700 px four lines (his own rule takes two under 480 px). */
+@media (max-height: 699px) and (min-height: 481px) {
+  #jarvis-talk {
+    --exchange-lines: 4;
+  }
+}
+/* The hint keeps to the column's measure: under a narrow column it wraps
+   into two centred lines, and the talk grows by that line (mount.js sets
+   data-hint-lines), so the two text buttons keep their distance under it. */
+#jarvis-talk .jarvis-talk__hint {
+  max-width: var(--measure);
+  white-space: normal;
+  text-wrap: balance;
+}
+#jarvis-talk[data-hint-lines='2'] {
+  --talk-hint: 2.5rem;
+}
+/* The app's own focus ring (foundation.css: every textarea, button and role
+   gets `outline: 2px solid var(--text-primary) !important` on
+   :focus-visible) must not reach his line: his hairline carries its focus
+   (talk.css). An !important of the app's can only be answered by one. */
+#jarvis-talk .jarvis-talk__input:is(:focus, :focus-visible) {
+  outline: none !important;
+  box-shadow: none;
+}
+
+@keyframes jarvis-dock-disc-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.jarvis-dock-button {
+  /* The dock's dark disc (also drawn by ::before on the fold). */
+  --jarvis-dock-disc: radial-gradient(
+    circle at 50% 45%,
+    rgba(10, 22, 30, 0.96) 0%,
+    rgba(3, 8, 12, 0.98) 70%
+  );
+  position: relative;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(120, 220, 255, 0.3);
+  border-radius: 50%;
+  background: var(--jarvis-dock-disc);
+  box-shadow:
+    inset 0 1px 0 rgba(200, 245, 255, 0.08),
+    0 10px 28px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition:
+    border-color 160ms ease-out,
+    box-shadow 160ms ease-out;
+}
+.jarvis-dock-ring {
+  position: absolute;
+  inset: 5px;
+  border: 1px solid rgba(95, 230, 255, 0.2);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.jarvis-dock-button:hover {
+  border-color: rgba(95, 230, 255, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(200, 245, 255, 0.1),
+    0 10px 28px rgba(0, 0, 0, 0.5),
+    0 0 0 3px rgba(54, 220, 255, 0.1);
+}
+/* The orb lost its drawing context: the button keeps a quiet core of its own. */
+body[data-jarvis-orb='lost'] .jarvis-dock-ring {
+  inset: 30%;
+  border-color: rgba(120, 225, 255, 0.45);
+  background: radial-gradient(
+    circle,
+    rgba(200, 245, 255, 0.85) 0%,
+    rgba(80, 200, 255, 0.35) 45%,
+    rgba(80, 200, 255, 0) 75%
+  );
+}
+/* His orb's focus (page.css .orb-slot): one paper hairline, over the app's
+   own 2px ring (foundation.css, !important). */
+.jarvis-dock-button:focus-visible {
+  outline: 1px solid #eef0f3 !important;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jarvis-veil,
+  .jarvis-caption,
+  .jarvis-scrim,
+  .jarvis-dock-button,
+  .jarvis-talk-actions {
+    transition-duration: 0s !important;
+  }
+  .jarvis-dock-button::before {
+    animation-duration: 0s !important;
+  }
+}

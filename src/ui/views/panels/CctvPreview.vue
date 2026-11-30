@@ -16,15 +16,39 @@ const props = defineProps({
   cameraId: { type: String, default: '' },
 });
 
-const { view, frame, sourceBadge } = storeToRefs(useCctvStore());
+const { view, frame, sourceBadge, feed } = storeToRefs(useCctvStore());
 const chrome = usePanelChromeStore();
 const { panels } = storeToRefs(chrome);
 
 const same = computed(() => !props.cameraId || frame.value?.cameraId === props.cameraId);
-const src = computed(() => (same.value ? frame.value?.src || frame.value?.currentSrc || '' : ''));
+// A URL whose load already failed is not tried again (it would paint the
+// browser's broken-image icon), and a picture that fails here gives way to
+// text.
+const src = computed(() => (same.value ? frame.value?.src || (frame.value?.error ? '' : frame.value?.currentSrc) || '' : ''));
+const broken = ref('');
+// The next settled picture (a new `loadedAt`, even for the same URL) is tried.
+watch(
+  () => frame.value?.loadedAt,
+  () => {
+    broken.value = '';
+  },
+);
+const shown = computed(() => Boolean(src.value) && broken.value !== src.value);
+// The panel's words for a box without a picture belong to the camera they
+// were worded for.
+const mine = computed(() => !props.cameraId || feed.value?.cameraId === props.cameraId);
+const emptyText = computed(() => (mine.value && feed.value?.preview) || t('Acquiring frame…'));
+// Bound as v-on="{ error: … }": the catalog check reads `error="…"` as
+// a status text to translate.
+function onImageError(event) {
+  broken.value = event.target.getAttribute('src') || '';
+}
+// The camera's name comes from the frame's URL, also after a first load that
+// failed (then `src` is empty but `currentSrc` still carries `label=`).
 const params = computed(() => {
+  const url = same.value ? frame.value?.src || frame.value?.currentSrc || '' : '';
   try {
-    return new URL(src.value, location.origin).searchParams;
+    return new URL(url, location.origin).searchParams;
   } catch {
     return new URLSearchParams();
   }
@@ -66,11 +90,11 @@ function openPanel() {
 
 <template>
   <section class="cctv-preview">
-    <div class="cctv-preview__frame" :class="{ 'is-empty': !src }">
-      <img v-if="src" :src="src" :alt="name || t('Camera frame')" />
-      <span v-else>{{ t('Acquiring frame…') }}</span>
-      <span v-if="sourceBadge?.label" class="cctv-preview__badge">{{ sourceBadge.label }}</span>
-      <UiButton v-if="src" class="cctv-preview__expand" :label="t('Show a bigger view')" @click="big = true">
+    <div class="cctv-preview__frame" :class="{ 'is-empty': !shown }">
+      <img v-if="shown" :src="src" :alt="name || t('Camera frame')" v-on="{ error: onImageError }" />
+      <span v-else>{{ emptyText }}</span>
+      <span v-if="sourceBadge?.label" class="cctv-preview__badge" :data-feed-tone="sourceBadge.tone || undefined" :data-frame-state="sourceBadge.state">{{ sourceBadge.label }}</span>
+      <UiButton v-if="shown" class="cctv-preview__expand" :label="t('Show a bigger view')" @click="big = true">
         <UiIcon name="open_in_full" :size="null" />
       </UiButton>
     </div>
@@ -80,10 +104,11 @@ function openPanel() {
           <header class="cctv-popup__head">
             <UiIcon name="videocam" :size="null" />
             <strong>{{ name || t('Camera view') }}</strong>
-            <span v-if="sourceBadge?.label" class="cctv-popup__badge">{{ sourceBadge.label }}</span>
+            <span v-if="sourceBadge?.label" class="cctv-popup__badge" :data-feed-tone="sourceBadge.tone || undefined" :data-frame-state="sourceBadge.state">{{ sourceBadge.label }}</span>
             <UiCloseButton class="cctv-popup__close" glyph="icon" :label="t('Close')" @click="big = false" />
           </header>
-          <img :src="src" :alt="name || t('Camera frame')" />
+          <img v-if="shown" :src="src" :alt="name || t('Camera frame')" v-on="{ error: onImageError }" />
+          <span v-else class="cctv-popup__empty">{{ emptyText }}</span>
           <figcaption v-if="facts.length">
             <span v-for="fact in facts" :key="fact.label">{{ fact.label }} <b>{{ fact.value }}</b></span>
           </figcaption>

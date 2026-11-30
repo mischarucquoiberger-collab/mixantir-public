@@ -41,11 +41,49 @@ async function upstreamRefusal(response, signal) {
   return null;
 }
 
-// Pass through only a delay in whole seconds, capped at an hour.
-function upstreamRetryAfter(response) {
+// Pass through only a delay in whole seconds, capped at an hour. With
+// `capped` false (the day's ceiling only, whose Retry-After the daily keeper
+// wrote itself as the seconds to local midnight) the delay goes as it is:
+// capping it at an hour would tell the page to ask again long before the
+// day is over. A vendor's own delay is not ours to trust, so it stays capped.
+function upstreamRetryAfter(response, capped = true) {
   const value = String(response.headers?.get?.('retry-after') ?? '').trim();
   if (!/^\d{1,6}$/.test(value)) return null;
-  return String(Math.min(Math.max(Number(value), 1), 3600));
+  const seconds = Math.max(Number(value), 1);
+  return String(capped ? Math.min(seconds, 3600) : seconds);
+}
+
+const MODEL_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/;
+const count = (value) =>
+  Number.isSafeInteger(value) && value >= 0 ? String(value) : '-';
+
+function safeRounds(toolRounds, input) {
+  try {
+    return toolRounds(input);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The one line written after each answer of the vendor: the provider, the
+ * model and numbers only (input, cached input and output tokens, the tool
+ * rounds before this request, the milliseconds), never a word of the
+ * question or the answer. An unknown number is "-".
+ */
+export function usageLine({ provider, model, usage, rounds, ms }) {
+  const name =
+    typeof model === 'string' && MODEL_NAME.test(model) ? model : '-';
+  return [
+    '[chat] usage',
+    `provider=${provider === 'gemini' ? 'gemini' : 'openai'}`,
+    `model=${name}`,
+    `input=${count(usage?.inputTokens)}`,
+    `cached=${count(usage?.cachedInputTokens)}`,
+    `output=${count(usage?.outputTokens)}`,
+    `rounds=${count(rounds)}`,
+    `ms=${count(Math.round(ms))}`,
+  ].join(' ');
 }
 
 export function createTextChatHandler({
@@ -65,6 +103,16 @@ export function createTextChatHandler({
   refuse = () => null,
   now = Date.now,
   timeoutMs = 60000,
+  // The ceiling of calls to the model a day while Jarvis is on
+  // (dailyQuestions.js); null (his page's own route, which counts around this
+  // handler) or Jarvis off sends with fetchImpl itself, as before.
+  dailyQuestions = null,
+  // How many tool rounds of this turn came before this request, from the
+  // request's own shape (never its words); null when not known.
+  toolRounds = () => null,
+  // One line of numbers per answer while Jarvis is on (S4: what a question
+  // costs); with Jarvis off nothing is written, as before Jarvis.
+  log = (line) => console.warn(line),
 } = {}) {
   let limiter;
   let rejected = null;
@@ -149,8 +197,18 @@ export function createTextChatHandler({
       if (prepared.errorStatus) return reply(prepared.errorStatus, FAILURE);
       const { endpoint, body, headers } = prepared;
       lifetime.signal.throwIfAborted();
+      // Whether Jarvis is on for this route: the app's routes ask their
+      // ceiling, which follows the server's JARVIS_ENABLED; his page's own
+      // route passes no ceiling and is Jarvis itself. With Jarvis off the
+      // chat is what it was before Jarvis: no count and no usage line.
+      const jarvisOn = dailyQuestions ? dailyQuestions.applies() : true;
+      const vendorFetch =
+        jarvisOn && dailyQuestions
+          ? dailyQuestions.counted(fetchImpl)
+          : fetchImpl;
+      const started = now();
       const acquisition = Promise.resolve(
-        fetchImpl(endpoint, {
+        vendorFetch(endpoint, {
           method: 'POST',
           redirect: 'error',
           signal: lifetime.signal,
@@ -182,8 +240,23 @@ export function createTextChatHandler({
         }
         void response.body?.cancel().catch(() => {});
         if (![429, 503].includes(response.status)) return reply(502, FAILURE);
-        const retryAfter = upstreamRetryAfter(response);
+        // A 503 also comes from the daily keeper itself when the day's count
+        // could not be read just now (code count_busy, Retry-After 1): it is
+        // answered exactly as a vendor's 503, an ordinary failure the page
+        // offers to try again, never as the day's ceiling.
+        const dayCeiling = Boolean(dailyQuestions?.refused?.(response));
+        const retryAfter = upstreamRetryAfter(response, !dayCeiling);
         if (retryAfter) res.setHeader('Retry-After', retryAfter);
+        // The day's ceiling says so beside its code, as his server does
+        // ({ error, code, limit: "day" }), so a page can tell "used up until
+        // tomorrow" from "busy for a moment". The per-minute guard and a
+        // vendor's own 429 do not carry it.
+        if (dayCeiling)
+          return reply(429, {
+            error: FAILURE,
+            code: 'RATE_LIMITED',
+            limit: 'day',
+          });
         return reply(
           response.status,
           FAILURE,
@@ -197,6 +270,16 @@ export function createTextChatHandler({
       );
       lifetime.signal.throwIfAborted();
       usage = parseUsage(provider, data);
+      if (jarvisOn)
+        log(
+          usageLine({
+            provider,
+            model: prepared.model ?? body?.model,
+            usage,
+            rounds: safeRounds(toolRounds, input),
+            ms: now() - started,
+          }),
+        );
       const result = parse(data);
       if (!result || JSON.stringify(result).includes(apiKey))
         return reply(502, { error: FAILURE, usage });

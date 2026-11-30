@@ -9,6 +9,7 @@ import { build, createServer, preview } from 'vite';
 import {
   BROWSER_CSP,
   createBrowserViteConfig,
+  deferCesiumScript,
   escapeFsDenyPath,
 } from '../../build/vite.js';
 import standaloneConfig, * as compatibility from '../../vite.config.js';
@@ -459,4 +460,39 @@ test('every API response carries the API policy and nosniff on real dev and prev
       await server.close();
     }
   }
+});
+
+test("the built page loads Cesium's script deferred, right after the opening's flags.js (SPEC 11.10 point 61)", () => {
+  const link = {
+    tag: 'link',
+    attrs: { rel: 'stylesheet', href: '/cesium/Widgets/widgets.css' },
+  };
+  const script = { tag: 'script', attrs: { src: '/cesium/Cesium.js' } };
+  const plugin = deferCesiumScript({
+    name: 'vite-plugin-cesium',
+    transformIndexHtml: () => [link, script],
+  });
+  assert.equal(plugin.name, 'vite-plugin-cesium');
+  assert.equal(plugin.transformIndexHtml.order, 'post');
+  const html =
+    '<head>\n  <title>x</title>\n  <script src="/intro/flags.js"></script>\n  <link rel="stylesheet" href="/style.css" />\n</head>';
+  const out = plugin.transformIndexHtml.handler(html, {});
+  assert.deepEqual(out.tags, [link], 'the stylesheet is still added as before');
+  assert.equal(
+    out.html,
+    '<head>\n  <title>x</title>\n  <script src="/intro/flags.js"></script>\n  <script defer src="/cesium/Cesium.js"></script>\n  <link rel="stylesheet" href="/style.css" />\n</head>',
+  );
+  // Without flags.js (another page) or without the script (the dev server)
+  // nothing changes.
+  assert.deepEqual(plugin.transformIndexHtml.handler('<head></head>', {}), [
+    link,
+    script,
+  ]);
+  const dev = deferCesiumScript({
+    name: 'vite-plugin-cesium',
+    transformIndexHtml: () => [link],
+  });
+  assert.deepEqual(dev.transformIndexHtml.handler(html, {}), [link]);
+  // The real plugin keeps its place and name in the config.
+  assert.equal(createBrowserViteConfig().plugins[2].name, 'vite-plugin-cesium');
 });

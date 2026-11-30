@@ -6,9 +6,11 @@ import {
   createRealtimeOAuthLoginHandler,
   createRealtimeOAuthStatusHandler,
   createRealtimeTokenHandler,
+  createVoiceKeyStatusHandler,
 } from './openai/realtime.js';
 import { sameSiteGated } from './common/same-site.js';
 import { createCodexOAuthLogin } from './openai/codex-auth.js';
+import { defaultJarvisDir } from './jarvis/dir.js';
 
 /**
  * Vite plugin: OpenAI Realtime ephemeral client secret.
@@ -20,12 +22,21 @@ function openAiRealtimeProxy({
   sourceRoot = defaultSourceRoot,
   annotationGuidance,
   realtime = {},
+  // Jarvis's counts folder, the ledger his own page shares; null keeps the
+  // count in memory, which is the default under the unit tests' guard.
+  countsDir = defaultJarvisDir(),
 } = {}) {
   const oauthLogin = createCodexOAuthLogin(realtime);
   function install(middlewares) {
     middlewares.use(
       '/api/openai/chat',
-      createOpenAiChatHandler({ ...realtime, annotationGuidance }),
+      // The ceiling of calls to the model a day counts in the counts folder
+      // (server/providers/common/dailyQuestions.js).
+      createOpenAiChatHandler({
+        countsDir,
+        ...realtime,
+        annotationGuidance,
+      }),
     );
     // Cost-bearing and log endpoints refuse cross-site browser requests
     // (see server/providers/common/same-site.js and SECURITY.md).
@@ -41,6 +52,13 @@ function openAiRealtimeProxy({
       sameSiteGated(
         createRealtimeTokenHandler({ ...realtime, annotationGuidance }),
       ),
+    );
+
+    // Whether voice and chat have their keys (yes/no per provider), so a
+    // keyless page sends no request it would be refused.
+    middlewares.use(
+      '/api/voice/status',
+      sameSiteGated(createVoiceKeyStatusHandler(realtime)),
     );
 
     middlewares.use(

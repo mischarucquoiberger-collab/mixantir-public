@@ -501,3 +501,53 @@ test('a partial view keeps its warning tag', () => {
     names: ['Live Flights'],
   });
 });
+
+test('a layer that only waits for its key adds no warning to the HUD line', () => {
+  const now = 1_000_000;
+  const fires = {
+    id: 'local-firms',
+    name: 'FIRMS Active Fires',
+    enabled: true,
+    stats: { count: 0, keyRequired: true, error: 'KEY REQUIRED' },
+  };
+  assert.equal(hudTelemetryProvenance([fires], { now }), null);
+  // What the summary model, tools and voice are told is unchanged.
+  assert.equal(
+    hudSummaryLayerContext([fires], { now }).feedProvenance.overall,
+    'unavailable',
+  );
+
+  const flights = {
+    id: 'flights',
+    name: 'Live Flights',
+    enabled: true,
+    stats: { count: 0, error: 'feed down', status: 'unavailable' },
+  };
+  assert.deepEqual(hudTelemetryProvenance([fires, flights], { now }), {
+    state: 'unavailable',
+    names: ['Live Flights'],
+  });
+
+  const refused = {
+    id: 'street-level',
+    name: 'Street Level',
+    enabled: true,
+    stats: {
+      count: 0,
+      keyRequired: true,
+      keyRejected: true,
+      error: 'KEY REJECTED',
+    },
+  };
+  const tag = hudTelemetryProvenance([fires, flights, refused], { now });
+  assert.equal(tag.state, 'unavailable');
+  assert.ok(tag.names.includes('Street Level'), JSON.stringify(tag));
+  assert.ok(!tag.names.includes('FIRMS Active Fires'), JSON.stringify(tag));
+  assert.deepEqual(hudTelemetryProvenance([fires, refused], { now }), {
+    state: 'unavailable',
+    names: ['Street Level'],
+  });
+  // Anything but a list still reads as "no warning", as it did before.
+  assert.equal(hudTelemetryProvenance(null, { now }), null);
+  assert.equal(hudTelemetryProvenance({}, { now }), null);
+});

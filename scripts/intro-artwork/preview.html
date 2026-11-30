@@ -1,0 +1,351 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Mixantir loading light: preview compositor</title>
+<!--
+  Reference compositor for the look table (src/intro/data/look.json), used for the artwork
+  previews (10_previews.py, 15_finale_check.py) and by the page's look check (scripts/qa-intro.mjs).
+  It draws the loading page exactly as the look table says: the 1276x720 frame scaled to
+  cover the window, layers in frame px, plus-lighter light over the opaque plate, a
+  soft-light grain tile, the white veil, and the finale.
+  URL: ?p=0..1 &env=0..1 (music envelope) &t=seconds (gas drift) &phase=loading|finale
+       &ms=milliseconds into the finale &bg=globe (the app under the finale) &intro=/tree/intro/
+       &wm=0..1 (wordmark opacity override) &grain=0..1 (grain opacity override)
+       &look=URL of the look table (default <intro>look.json; the generator passes /data/look.json,
+       the look check its own copy)
+  window.__apply({p, env, env0, t, phase, ms, bg, wm}) redraws another moment without reloading
+  (used for the motion clips); window.__ready is true once a state is on screen. env0 is the
+  envelope value at the start of the finale (look.json finale.envelope = freeze); default env.
+  Round 3: the veil-in is additive (plus-lighter) light over the loading group, normal from the
+  hold on; veil-out opacity (1 - x)^2 with a warm tint (key points over x).
+  The side lights (look.json sides, SPEC 17.1 point 2): two red lights at the WINDOW's left and
+  right edges, full window height, reaching inwards by sides.width of the window's width at
+  full scale, opacity and reach following progress by their own curves, added light
+  (plus-lighter) right above the plate, as stage.js puts them (in its root, after the frame,
+  before the light boxes). Their numbers and gradients come from src/intro/look.js itself
+  (normalizeSides, sideBackground, layerAt, transformOf; &lookjs= another address, default
+  /src/intro/look.js, which the dev server and the artwork renderer both serve); when that
+  cannot be imported the page draws them with a copy of the same arithmetic, and
+  window.__sidesFrom says which ('look.js' or 'copy'). They lie in the frame in a box that
+  undoes the frame's transform (so they are in window px), blended onto the plate as a whole.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #stage { position: fixed; inset: 0; overflow: hidden; background: #000; isolation: isolate; }
+  #app { position: absolute; inset: 0; display: none; }
+  #loading { position: absolute; inset: 0; background: #000; isolation: isolate; }
+  #frame { position: absolute; left: 0; top: 0; width: 1276px; height: 720px; transform-origin: 0 0; isolation: isolate; }
+  .layer { position: absolute; transform-origin: 50% 50%; will-change: transform, opacity; }
+  .layer img, .layer svg { display: block; width: 100%; height: 100%; }
+  #grain { position: absolute; inset: 0; background-repeat: repeat; mix-blend-mode: soft-light; pointer-events: none; }
+  #veil { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  #sides { position: absolute; left: 0; top: 0; transform-origin: 0 0; mix-blend-mode: plus-lighter; pointer-events: none; }
+  .side { position: absolute; top: 0; bottom: 0; mix-blend-mode: plus-lighter; will-change: opacity, transform; }
+  .side-left { left: 0; transform-origin: 0 50%; }
+  .side-right { right: 0; transform-origin: 100% 50%; }
+  .side-glow { position: absolute; inset: 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="app"></canvas>
+  <div id="loading"><div id="frame"></div><div id="grain"></div></div>
+  <div id="veil"></div>
+</div>
+<script>
+const q = new URLSearchParams(location.search);
+const P = Number(q.get('p') ?? 0);
+const ENV = Number(q.get('env') ?? 0.7);
+const T = Number(q.get('t') ?? 20);
+const PHASE = q.get('phase') || 'loading';
+const MS = Number(q.get('ms') ?? 0);
+const INTRO = q.get('intro') || '/tree/intro/';
+const GR = q.has('grain') ? Number(q.get('grain')) : null;   // grain opacity override (banding test)
+const WM = q.has('wm') ? Number(q.get('wm')) : null;   // wordmark opacity override (its fade-in after the takeover)
+
+const lerpKeys = (keys, p) => {
+  if (!keys) return 1;
+  if (p <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    if (p <= keys[i][0]) {
+      const [p0, v0] = keys[i - 1], [p1, v1] = keys[i];
+      return v0 + (v1 - v0) * ((p - p0) / (p1 - p0));
+    }
+  }
+  return keys[keys.length - 1][1];
+};
+const easeIn = (x) => x * x;
+const easeOut = (x) => 1 - (1 - x) * (1 - x);
+const easeInOut = (x) => (x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x));
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+
+function drawGlobe(c) {
+  const W = innerWidth, H = innerHeight;
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0a0a0f'; g.fillRect(0, 0, W, H);
+  const R = Math.min(W, H) * 0.38, cx = W * 0.5, cy = H * 0.53;
+  const halo = g.createRadialGradient(cx, cy, R * 0.95, cx, cy, R * 1.25);
+  halo.addColorStop(0, 'rgba(40,140,190,0.35)'); halo.addColorStop(1, 'rgba(40,140,190,0)');
+  g.fillStyle = halo; g.beginPath(); g.arc(cx, cy, R * 1.25, 0, 7); g.fill();
+  const body = g.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R);
+  body.addColorStop(0, '#1d4b63'); body.addColorStop(0.6, '#0d2636'); body.addColorStop(1, '#050c12');
+  g.fillStyle = body; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
+  g.save(); g.beginPath(); g.arc(cx, cy, R, 0, 7); g.clip();
+  g.strokeStyle = 'rgba(90,200,230,0.18)'; g.lineWidth = 1;
+  for (let lat = -60; lat <= 60; lat += 30) { const y = cy - R * Math.sin(lat * Math.PI / 180); const rx = R * Math.cos(lat * Math.PI / 180); g.beginPath(); g.ellipse(cx, y, rx, rx * 0.12, 0, 0, 7); g.stroke(); }
+  for (let lon = -75; lon <= 75; lon += 25) { g.beginPath(); g.ellipse(cx + R * 0.02 * lon / 25, cy, R * Math.abs(Math.sin(lon * Math.PI / 180)), R, 0, 0, 7); g.stroke(); }
+  g.fillStyle = 'rgba(0,246,255,0.8)';
+  for (let i = 0; i < 140; i++) { const a = (i * 137.5) % 360, rr = R * Math.sqrt((i * 0.618) % 1); g.fillRect(cx + rr * Math.cos(a), cy + rr * Math.sin(a) * 0.9, 2, 2); }
+  g.restore();
+  g.fillStyle = 'rgba(10,10,15,0.85)'; g.fillRect(0, 0, W, 44);
+  g.fillStyle = '#cfe9f2'; g.font = '600 14px Helvetica'; g.fillText('MIXANTIR', 20, 28);
+}
+
+let LOOK = null, BYID = {}, GEOM = null;
+// The side lights: their numbers, gradient and values at p (from look.js, or the copy below).
+let SIDES = null, SIDE_AT = null;
+
+// A copy of src/intro/look.js's side arithmetic (normalizeSides, sideBackground, layerAt,
+// transformOf), used only when look.js cannot be imported.
+const SIDE_COPY = (() => {
+  const finite = (v, f) => (typeof v === 'number' && Number.isFinite(v) ? v : f);
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const round = (v, d = 4) => Math.round(v * 10 ** d) / 10 ** d;
+  const HEX = /^#[0-9a-f]{6}$/i;
+  const D = { width: 0.34, edge: '#e0260e', mid: '#b31408', deep: '#5c0603',
+    opacity: [[0, 0], [0.3, 0.35], [0.7, 0.75], [1, 1]], scale: [[0, 0.45], [1, 1]] };
+  const points = (raw, fb, lo, hi) => {
+    if (!Array.isArray(raw)) return fb;
+    const l = raw.filter((pt) => Array.isArray(pt) && pt.length >= 2 && Number.isFinite(pt[0]) && Number.isFinite(pt[1]))
+      .map(([p, v]) => [clamp(p, 0, 1), clamp(v, lo, hi)]).sort((a, b) => a[0] - b[0]);
+    return l.length ? l : fb;
+  };
+  const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${round(a, 3)})`; };
+  return {
+    normalizeSides(raw) {
+      const s = raw && typeof raw === 'object' ? raw : {};
+      if (s.enabled === false) return null;
+      const c = (v, f) => (HEX.test(v) ? v.toLowerCase() : f);
+      return { width: clamp(finite(s.width, D.width), 0.05, 0.5), edge: c(s.colours?.edge, D.edge),
+        mid: c(s.colours?.mid, D.mid), deep: c(s.colours?.deep, D.deep),
+        opacity: points(s.opacity, D.opacity, 0, 1), scale: points(s.scale, D.scale, 0.01, 20), scaleY: [[0, 1]] };
+    },
+    sideBackground(sides, side) {
+      const at = side === 'right' ? '100% 50%' : '0% 50%';
+      const to = side === 'right' ? 'to left' : 'to right';
+      return [
+        `radial-gradient(ellipse 100% 58% at ${at}, ${rgba(sides.edge, 0.95)} 0%, ${rgba(sides.mid, 0.55)} 30%, ${rgba(sides.deep, 0.2)} 62%, ${rgba(sides.deep, 0)} 100%)`,
+        `radial-gradient(ellipse 55% 120% at ${at}, ${rgba(sides.mid, 0.6)} 0%, ${rgba(sides.deep, 0.25)} 45%, ${rgba(sides.deep, 0)} 100%)`,
+        `linear-gradient(${to}, ${rgba(sides.edge, 0.35)} 0%, ${rgba(sides.deep, 0.12)} 35%, ${rgba(sides.deep, 0)} 70%)`,
+      ].join(', ');
+    },
+    layerAt(def, p) { const sx = lerpKeys(def.scale, p); return { opacity: clamp(lerpKeys(def.opacity, p), 0, 1), sx, sy: def.scaleY ? lerpKeys(def.scaleY, p) : sx }; },
+    transformOf({ sx, sy }) { return `scale(${round(sx)}, ${round(sy)})`; },
+  };
+})();
+
+/** The side lights' numbers from look.js (the stage's own functions), or the copy. */
+async function sideFunctions() {
+  try {
+    const M = await import(q.get('lookjs') || '/src/intro/look.js');
+    if (typeof M.sideBackground !== 'function' || typeof M.normalizeSides !== 'function') throw new Error('no side functions');
+    window.__sidesFrom = 'look.js';
+    return M;
+  } catch {
+    window.__sidesFrom = 'copy';
+    return SIDE_COPY;
+  }
+}
+
+/** The two side lights in window px: a box in the frame that undoes the frame's transform. */
+function buildSides(look, M) {
+  SIDES = M.normalizeSides(look.sides);
+  if (!SIDES) return null;
+  SIDE_AT = (p) => { const v = M.layerAt(SIDES, p); return { opacity: v.opacity, transform: M.transformOf(v) }; };
+  const { W, H, s, ox, oy } = GEOM;
+  const box = document.createElement('div');
+  box.id = 'sides';
+  Object.assign(box.style, { width: W + 'px', height: H + 'px', transform: `scale(${1 / s}) translate(${-ox}px, ${-oy}px)` });
+  for (const side of ['left', 'right']) {
+    const outer = document.createElement('div');
+    outer.className = `side side-${side}`;
+    outer.id = `side-${side}`;
+    outer.style.width = `${Math.round(SIDES.width * 10000) / 100}%`;
+    const glow = document.createElement('div');
+    glow.className = 'side-glow';
+    glow.style.background = M.sideBackground(SIDES, side);
+    outer.appendChild(glow);
+    box.appendChild(outer);
+  }
+  return box;
+}
+
+async function setup() {
+  const look = (LOOK = await (await fetch(q.get('look') || INTRO + 'look.json')).json());   // &look= another look table (comparisons)
+  const W = innerWidth, H = innerHeight;
+  const fw = look.frame.w, fh = look.frame.h;
+  const s = Math.max(W / fw, H / fh);
+  const ox = (W - fw * s) / 2, oy = (H - fh * s) / 2;
+  GEOM = { W, H, s, ox, oy };
+  const frame = document.getElementById('frame');
+  frame.style.transform = `translate(${ox}px, ${oy}px) scale(${s})`;
+  const loads = [];
+  // The side lights go right above the plate (the opaque normal layers at the bottom of the
+  // table), as stage.js places them in its root: after the frame, before the light boxes.
+  const sidesBox = buildSides(look, await sideFunctions());
+  let bottom = true;
+  for (const L of look.layers) {
+    BYID[L.id] = L;
+    if (L.id === 'grain' || L.id === 'veil') continue;
+    if (bottom && (lerpKeys(L.opacity, 0) <= 0 || L.blend !== 'normal' || L.tile)) {
+      bottom = false;
+      if (sidesBox) frame.appendChild(sidesBox);
+    }
+    const el = document.createElement('div');
+    el.className = 'layer';
+    el.id = 'L-' + L.id;
+    const [x, y, w, h] = L.box;
+    Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', mixBlendMode: L.blend });
+    if (L.origin) el.style.transformOrigin = `${L.origin[0] - x}px ${L.origin[1] - y}px`;
+    if (L.mask) {
+      const m = L.mask;
+      const stops = m.stops.map(([t, a]) => `rgba(0,0,0,${a}) ${t * 100}%`).join(', ');
+      const grad = `radial-gradient(ellipse ${m.rx}px ${m.ry}px at 50% 50%, ${stops})`;
+      el.style.maskImage = grad; el.style.webkitMaskImage = grad;
+    }
+    if (L.id === 'wordmark') {
+      loads.push(fetch(INTRO + L.src).then((r) => r.text()).then((t) => {
+        el.innerHTML = t; const svg = el.querySelector('svg');
+        svg.removeAttribute('width'); svg.removeAttribute('height'); el.style.color = L.color || '#fff';
+      }));
+    } else if (L.drift) {
+      el.style.backgroundImage = `url(${INTRO + L.src})`;
+      el.style.backgroundSize = `${w}px ${h}px`;
+      el.style.backgroundRepeat = 'repeat-x';
+      loads.push(new Promise((ok) => { const i = new Image(); i.onload = ok; i.onerror = ok; i.src = INTRO + L.src; }));
+    } else {
+      const img = new Image();
+      img.src = INTRO + L.src;
+      el.appendChild(img);
+      loads.push(img.decode().catch(() => {}));
+    }
+    frame.appendChild(el);
+  }
+  if (bottom && sidesBox) frame.appendChild(sidesBox);
+  const grainEl = document.getElementById('grain');
+  const G = BYID.grain;
+  grainEl.style.backgroundImage = `url(${INTRO + G.src})`;
+  grainEl.style.backgroundSize = `${G.tile[0]}px ${G.tile[1]}px`;
+  loads.push(new Promise((ok) => { const i = new Image(); i.onload = ok; i.src = INTRO + G.src; }));
+  await Promise.all(loads);
+}
+
+function apply(st) {
+  const look = LOOK, { W, H, s, ox, oy } = GEOM;
+  const ENVv = st.env ?? 0.7, Tv = st.t ?? 20, MSv = st.ms ?? 0;
+  let uAll = 0;
+  let p = st.p ?? 0, u = 0, veil = 0, showApp = false, showLoading = true, hole = null;
+  const F = look.finale;
+  const V = BYID.veil;
+  let veilMask = null, veilBg = null, veilBlend = 'normal';
+  let ENVf = ENVv;
+  if (st.phase === 'finale') {
+    p = 1;
+    u = easeIn(clamp01(MSv / F.rampMs));
+    uAll = u;
+    if (F.envelope === 'freeze') { const e0 = st.env0 ?? ENVv; ENVf = e0 + (1 - e0) * u; }
+    const vOutStart = F.veilDelayMs + F.veilInMs + F.holdMs;
+    if (MSv < F.veilDelayMs) veil = 0;
+    else if (MSv < vOutStart) {
+      const x = clamp01((MSv - F.veilDelayMs) / F.veilInMs);
+      const VI = F.veilIn, a = VI.aspect;
+      const cx = ox + VI.centre[0] * s, cy = oy + VI.centre[1] * s;
+      const D = Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(([X, Y]) => Math.hypot((X - cx) / a, Y - cy)));
+      const R = Math.max(easeIn(x) * (1 + VI.softness) * D, 0.001);
+      const f0 = Math.max(0, 1 - (VI.softness * D) / R);
+      const rgba = (hex, al) => `rgba(${hex.match(/\w\w/g).map((h) => parseInt(h, 16)).join(',')},${al})`;
+      const stops = VI.rim.map(([t, c, al]) => `${rgba(c, al)} ${(f0 + t * (1 - f0)) * 100}%`).join(', ');
+      veil = 1;
+      veilBlend = VI.blend || 'normal';
+      veilBg = `radial-gradient(ellipse ${a * R}px ${R}px at ${cx}px ${cy}px, #fff 0%, ${stops})`;
+    } else {
+      const x = clamp01((MSv - vOutStart) / F.veilOutMs);
+      const VO = F.veilOut;
+      veil = VO.opacityEase === 'outSquare' ? (1 - x) * (1 - x) : 1 - easeIn(x);
+      veilBlend = VO.blend || 'normal';
+      showApp = true; showLoading = false;
+      if (VO.tint) {   // key points [[x, '#rrggbb'], ...], linear in sRGB
+        const rgb = (hex) => hex.match(/\w\w/g).map((v) => parseInt(v, 16));
+        const k = VO.tint.findIndex(([kx]) => kx >= x);
+        const [x0, h0] = VO.tint[Math.max(k - 1, 0)], [x1, h1] = VO.tint[Math.max(k, 0)];
+        const f = x1 > x0 ? (x - x0) / (x1 - x0) : 0;
+        const c0 = rgb(h0), c1 = rgb(h1);
+        veilBg = `rgb(${c0.map((v, i) => Math.round(v + (c1[i] - v) * f)).join(',')})`;
+      }
+      const cx = ox + VO.centre[0] * s, cy = oy + VO.centre[1] * s;
+      const D = Math.max(Math.hypot(cx, cy), Math.hypot(W - cx, cy), Math.hypot(cx, H - cy), Math.hypot(W - cx, H - cy));
+      const R = easeOut(x) * (1 + VO.softness) * D;
+      veilMask = `radial-gradient(circle at ${cx}px ${cy}px, transparent ${Math.max(0, R - VO.softness * D)}px, #000 ${Math.max(R, 0.001)}px)`;
+    }
+  }
+  const pulse = (L) => 1 - (L.pulse || 0) + (L.pulse || 0) * ENVf;
+  for (const L of look.layers) {
+    if (L.id === 'grain' || L.id === 'veil') continue;
+    const el = document.getElementById('L-' + L.id);
+    let o = lerpKeys(L.opacity, p);
+    let sc = lerpKeys(L.scale, p);
+    let sy = L.scaleY ? lerpKeys(L.scaleY, p) : null;
+    const fin = st.phase === 'finale' && F.layers[L.id];
+    if (fin) {
+      const u = fin.rampMs ? easeIn(clamp01(MSv / fin.rampMs)) : uAll;   // a layer may have its own ramp
+      if (fin.opacity !== undefined) o = o + (fin.opacity - o) * u;
+      if (fin.scale !== undefined) sc = sc + (fin.scale - sc) * u;
+      if (fin.scaleMul !== undefined) sc = sc * (1 + (fin.scaleMul - 1) * u);
+    }
+    o = o * pulse(L);
+    if (L.id === 'wordmark' && st.wm !== undefined && st.wm !== null) o = st.wm;
+    if (st.solo && !st.solo.includes(L.id)) o = 0;   // debug: show only these layers
+    el.style.opacity = o;
+    el.style.transform = `scale(${sc}, ${sy === null ? sc : sy})`;
+    if (L.drift) {
+      const w = L.box[2];
+      const off = ((((L.drift.direction * Tv) / L.drift.periodSec) % 1) + 1) % 1 * w;
+      el.style.backgroundPosition = `${off}px 0px`;
+    }
+  }
+  if (SIDES) {   // the side lights at p (the finale leaves them as at p 1; the veil-out hides them with the loading page)
+    const v = SIDE_AT(p);
+    for (const side of ['left', 'right']) {
+      const el = document.getElementById('side-' + side);
+      el.style.opacity = st.solo && !st.solo.includes('sides') ? 0 : v.opacity;
+      el.style.transform = v.transform;
+    }
+  }
+  document.getElementById('grain').style.opacity = st.grain ?? lerpKeys(BYID.grain.opacity, p);
+  const veilEl = document.getElementById('veil');
+  veilEl.style.opacity = veil;
+  veilEl.style.background = veilBg || V.color;
+  veilEl.style.mixBlendMode = veilBlend;
+  veilEl.style.maskImage = veilMask || 'none'; veilEl.style.webkitMaskImage = veilMask || 'none';
+  const app = document.getElementById('app');
+  if (st.bg === 'globe' && showApp) { if (app.style.display !== 'block') { app.style.display = 'block'; drawGlobe(app); } }
+  else app.style.display = 'none';
+  document.getElementById('loading').style.display = showLoading ? 'block' : 'none';
+}
+
+window.__apply = (st) => {
+  window.__ready = false;
+  apply(st);
+  return new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => { window.__ready = true; ok(true); })));
+};
+
+async function main() {
+  await setup();
+  await window.__apply({ p: P, env: ENV, env0: q.has('env0') ? Number(q.get('env0')) : undefined, t: T, phase: PHASE, ms: MS, bg: q.get('bg'), wm: WM, grain: GR, solo: q.get('solo')?.split(',') });
+}
+main().catch((e) => { console.log('preview error ' + e.message); window.__ready = true; });
+</script>
+</body>
+</html>

@@ -93,17 +93,17 @@ body.mobile-shell[data-mobile-sheet] #mobile-sheet-backdrop:not([hidden]) {
   background: rgba(0, 0, 0, 0.18);
 }
 
-/* ── Top bar: logo at the start, globe actions at the end ──────────────── */
+/* ── Top bar: lettering at the start, globe actions at the end ──────────── */
 body.mobile-shell #title-bar {
   top: calc(var(--mobile-top-inset) + 10px);
   inset-inline-start: 14px;
 }
 
-body.mobile-shell #title-bar .title-logo {
-  width: 58px;
+body.mobile-shell #title-bar h1 {
+  font-size: 16px;
+  letter-spacing: 4px;
 }
 
-body.mobile-shell #title-bar h1 > :not(.title-logo),
 body.mobile-shell #title-bar .subtitle {
   display: none;
 }

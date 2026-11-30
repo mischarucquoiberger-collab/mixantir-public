@@ -21,12 +21,60 @@ import {
  * or a LAN visitor (loopback-only endpoint) fails the status fetch, and both
  * the chip and the dialog are removed outright.
  *
+ * Under the provider rows, a CAMERA SOURCES section (closed by default) holds
+ * one row per camera source key from the same payload (`cameraKeys`). When it
+ * opens it asks GET /api/cctv/status once, with a short deadline, and each
+ * row says what the camera server reports for its pack. It never polls: a
+ * later open asks again only when there is no usable answer yet, or when a
+ * pack was still loading or showing its saved list.
+ *
  * ProviderSettingsView renders it: initKeySetup() keeps the requests, the
  * field values and the dialog's keyboard, and publishes what is shown to the
  * gev-provider-settings store.
  */
 
-import { t, msg, tn, onLocaleChange } from './i18n/index.js';
+import { t, msg, tn, onLocaleChange, formatNumber } from './i18n/index.js';
+
+/**
+ * How long the CAMERA SOURCES section waits for /api/cctv/status before its
+ * rows simply show set or not set. The camera server answers from memory once
+ * its catalog is built; the first build after a start (every key save
+ * restarts the server) can take a few seconds. The rows are usable while it
+ * waits, and an open after a missed answer asks again.
+ */
+export const CAMERA_STATUS_DEADLINE_MS = 6000;
+
+/**
+ * What the camera server says about one camera key's pack — pure, exported
+ * for tests. Reads one PackStatus row of /api/cctv/status
+ * (server/providers/cctv/packStatus.js): the key was refused, the key is not
+ * set, the pack is on with its camera count, it is still loading, or it shows
+ * its saved list. Anything else (switched off, empty, an error that is not a
+ * refused key, an unreadable row) is null: the row then shows only whether
+ * its key is set, like every other row.
+ * @param {unknown} row
+ * @returns {{code: 'rejected'|'missing'|'on'|'loading'|'stale', text: string}|null}
+ */
+export function cameraKeyLiveState(row) {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
+  if (row.keyRejected === true)
+    return { code: 'rejected', text: t('KEY REJECTED') };
+  if (row.keySet === false || row.state === 'key-missing')
+    return { code: 'missing', text: t('KEY NOT SET') };
+  if (row.state === 'ok') {
+    if (!Number.isFinite(row.count) || row.count < 0) return null;
+    return {
+      code: 'on',
+      text: tn(row.count, 'ON · {count} CAMERA', 'ON · {count} CAMERAS', {
+        count: formatNumber(row.count),
+      }),
+    };
+  }
+  if (row.state === 'stale')
+    return { code: 'stale', text: t('SHOWING SAVED LIST') };
+  if (row.state === 'loading') return { code: 'loading', text: t('LOADING') };
+  return null;
+}
 
 /**
  * Chip label — pure, exported for tests (keySetup.test.mjs pins the English).
@@ -245,12 +293,45 @@ function presentRow(key) {
   };
 }
 
+/**
+ * The CAMERA SOURCES section as the view renders it: its summary and one row
+ * per camera key, each with what the camera server last said about its pack
+ * (`live`, null until /api/cctv/status has answered or when it says nothing
+ * that fits).
+ * @param {object} status The /api/setup/status payload.
+ * @param {boolean} open Whether the section is open.
+ * @param {Map<string, object>|null} packs Pack rows by pack name.
+ */
+function presentCameras(status, open, packs) {
+  const keys = Array.isArray(status?.cameraKeys) ? status.cameraKeys : [];
+  const setCount = Number.isFinite(status?.cameraSetCount)
+    ? status.cameraSetCount
+    : keys.filter((key) => key.set).length;
+  const total = Number.isFinite(status?.cameraTotal)
+    ? status.cameraTotal
+    : keys.length;
+  return {
+    available: keys.length > 0,
+    open,
+    summary: t('KEYS SET · {count}/{total}', {
+      count: formatNumber(setCount),
+      total: formatNumber(total),
+    }),
+    rows: keys.map((key) => ({
+      ...presentRow(key),
+      pack: key.pack,
+      live: cameraKeyLiveState(packs?.get(key.pack)),
+    })),
+  };
+}
+
 /** Wire the dev-only setup surface; unavailable endpoints remove it entirely. */
 export async function initKeySetup({
   documentRef = globalThis.document,
   fetchImpl,
   signal,
   store = useProviderSettingsStore(applicationPinia()),
+  cameraStatusDeadlineMs = CAMERA_STATUS_DEADLINE_MS,
 } = {}) {
   const root = documentRef?.getElementById?.('key-setup');
   if (!root || store.controls) return null;
@@ -273,6 +354,8 @@ export async function initKeySetup({
     statusSeq: 0,
     saving: null,
     auth: { mode: readStoredCloudVoiceAuthMode(), busy: false },
+    // The CAMERA SOURCES section (presentCameras), closed by default.
+    cameras: { available: false, open: false, summary: '', rows: [] },
   };
   const publish = () => {
     if (store.controls !== controls) return;
@@ -282,6 +365,7 @@ export async function initKeySetup({
       dialog: { ...state.dialog },
       fields: { ...fields },
       auth: { ...state.auth },
+      cameras: { ...state.cameras },
     });
   };
   const destroy = () => {
@@ -301,6 +385,37 @@ export async function initKeySetup({
   let status = null;
   let busy = false;
   let open = false;
+  // The camera section: whether it is open, whether a camera status request
+  // is out, which request is current (a save makes any older one stale), and
+  // the pack rows of the last usable answer (by pack name).
+  let camerasOpen = false;
+  let cameraStatusPending = false;
+  let cameraStatusSeq = 0;
+  let cameraPacks = null;
+
+  // A usable answer in which no camera key's pack is still loading or
+  // showing its saved list needs no second look this page session.
+  const cameraStatusSettled = () => {
+    if (!cameraPacks) return false;
+    return !(status?.cameraKeys || []).some((key) => {
+      const code = cameraKeyLiveState(cameraPacks.get(key.pack))?.code;
+      return code === 'loading' || code === 'stale';
+    });
+  };
+
+  // The env vars of the camera rows, whose fields exist only while open.
+  const cameraEnvVars = () =>
+    (status?.cameraKeys || []).flatMap((key) =>
+      Array.isArray(key.envVars) ? key.envVars : [],
+    );
+
+  // Drop the camera answer and any request still out (after a save, the
+  // answer describes the keys from before it).
+  const forgetCameraStatus = () => {
+    cameraStatusSeq += 1;
+    cameraStatusPending = false;
+    cameraPacks = null;
+  };
 
   const render = (nextStatus) => {
     if (disposed) return;
@@ -314,8 +429,58 @@ export async function initKeySetup({
       hidden: status.setCount >= status.total,
     };
     state.rows = (status.keys || []).map(presentRow);
+    state.cameras = presentCameras(status, camerasOpen, cameraPacks);
     state.auth = { ...state.auth, mode: readStoredCloudVoiceAuthMode() };
     publish();
+  };
+
+  // One GET of the camera server's pack status, made when the section opens,
+  // never polled. A failure, a refusal, an unreadable answer or the deadline
+  // leaves the rows as they are: set or not set, no error; the next open
+  // then asks once more.
+  const loadCameraStatus = async () => {
+    const seq = ++cameraStatusSeq;
+    cameraStatusPending = true;
+    const deadline = new AbortController();
+    const stop = () => deadline.abort();
+    lifetime.signal.addEventListener('abort', stop, { once: true });
+    const timer = globalThis.setTimeout(stop, cameraStatusDeadlineMs);
+    try {
+      const response = await doFetch('/api/cctv/status', {
+        cache: 'no-store',
+        signal: deadline.signal,
+      });
+      if (!response?.ok) return;
+      const payload = await response.json();
+      if (disposed || deadline.signal.aborted || seq !== cameraStatusSeq)
+        return;
+      if (!Array.isArray(payload?.packs)) return;
+      const packs = new Map();
+      for (const row of payload.packs) {
+        if (row && typeof row.pack === 'string') packs.set(row.pack, row);
+      }
+      cameraPacks = packs;
+      if (status) render(status);
+    } catch {
+      // The camera server is optional here: the rows keep their plain state.
+    } finally {
+      globalThis.clearTimeout(timer);
+      lifetime.signal.removeEventListener('abort', stop);
+      if (seq === cameraStatusSeq) cameraStatusPending = false;
+    }
+  };
+
+  const toggleCameras = () => {
+    if (disposed || !state.ready || !state.cameras.available) return;
+    camerasOpen = !camerasOpen;
+    // Collapsing takes the camera fields off the page; what was typed there
+    // goes with them, so SAVE KEYS never writes a value no one can see.
+    if (!camerasOpen)
+      for (const envVar of cameraEnvVars()) delete fields[envVar];
+    state.cameras = { ...state.cameras, open: camerasOpen };
+    publish();
+    if (camerasOpen && !cameraStatusPending && !cameraStatusSettled())
+      void loadCameraStatus();
   };
 
   // The chip and rows are translated here; show them again in a new locale.
@@ -410,6 +575,7 @@ export async function initKeySetup({
       }
       for (const envVar of Object.keys(fields)) delete fields[envVar];
       state.generation += 1;
+      forgetCameraStatus();
       render(payload.status);
       if (googleWasUnset && payload.saved?.includes('GOOGLE_MAPS_API_KEY')) {
         const strip = () => {
@@ -582,6 +748,7 @@ export async function initKeySetup({
     apply,
     remove,
     toggleAuth: () => void toggleAuth(),
+    toggleCameras,
     setField(envVar, value) {
       fields[envVar] = String(value ?? '');
       publish();

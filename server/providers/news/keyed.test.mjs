@@ -476,6 +476,35 @@ test('Local names the country at the point and outlines it, with no key', async 
   assert.equal(calls.length, 0);
 });
 
+test("Local's outline says when its key is missing, only in a country", async () => {
+  const keyless = keyed({ env: {} });
+  const jordan = await keyless.ask('/outline', 'at=31.95,35.93&v=4');
+  assert.deepEqual(jordan.body.localKey, {
+    key: 'worldnewsapi',
+    error: 'no_key',
+  });
+  assert.deepEqual(jordan.body.area, {
+    key: 'JO',
+    name: 'Jordan',
+    kind: 'country',
+    country: 'JO',
+  });
+  const sea = await keyless.ask('/outline', 'at=0,-30&v=4');
+  assert.equal('localKey' in sea.body, false);
+  const disputed = await keyless.ask('/outline', 'at=44.95,34.1&v=4');
+  assert.notEqual(disputed.body.area?.kind, 'country');
+  assert.equal('localKey' in disputed.body, false);
+  const developing = await keyless.ask('/outline', 'country=UA&v=4');
+  assert.equal('localKey' in developing.body, false);
+  assert.equal(keyless.calls.length, 0);
+  const keyedJordan = await keyed({ env: { WORLDNEWSAPI_KEY: 'wna-key' } }).ask(
+    '/outline',
+    'at=31.95,35.93&v=4',
+  );
+  assert.equal(keyedJordan.body.area.key, 'JO');
+  assert.equal('localKey' in keyedJordan.body, false);
+});
+
 test("Local in a country is its outlets' everyday news, pinned inside it, plus the Conflicts reports there", async () => {
   const { ask, calls } = keyed();
   const answer = await ask(

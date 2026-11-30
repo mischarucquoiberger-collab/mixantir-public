@@ -380,7 +380,7 @@ defineExpose({
   <section
     id="scrExplore"
     class="scr scr-explore"
-    :aria-label="t('GEV Stories explore')"
+    :aria-label="t('Mixantir Stories explore')"
   >
     <StoriesHeader
       screen="explore"
@@ -430,7 +430,7 @@ defineExpose({
               :aria-label="t('Story list size. Drag, or press to change')"
               @keydown="onGripKey"
             ></UiButton>
-            <h1>{{ t('GEV Stories') }}</h1>
+            <h1>{{ t('Mixantir Stories') }}</h1>
             <span
               id="exCount"
               :aria-label="

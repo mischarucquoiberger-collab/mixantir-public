@@ -1,6 +1,6 @@
 <script setup>
 import { storeToRefs } from 'pinia';
-import { nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { msg, t } from '../../i18n/index.js';
 import { FIRST_RUN_LINKS, environmentalLabel } from '../../firstRunCopy.js';
 import UiButton from '../kit/UiButton.vue';
@@ -8,9 +8,16 @@ import UiCheckbox from '../kit/UiCheckbox.vue';
 import UiIcon from '../kit/UiIcon.vue';
 import { useFirstRunStore } from '../stores/firstRun.js';
 import { useStoriesStore } from '../stores/stories.js';
+import { useJarvisStore } from '../stores/jarvis.js';
+import { jarvisEnabled } from '../../jarvis/enabled.js';
 
 // The launcher initFirstRunExperience presents, and the controls it connects.
 const { launcher, controls } = storeToRefs(useFirstRunStore());
+// The search tip: with Jarvis on in the desktop layout his talk has the old
+// bar's place, so there is no search bar to type into; one asks him (the
+// orb, ⌘K or /). With Jarvis off and in the phone layout the bar is there.
+const jarvis = useJarvisStore();
+const askJarvis = computed(() => jarvisEnabled() && jarvis.barGone);
 // The card stays hidden until it is initialized; these show in the markup.
 const ENVIRONMENTAL_SUB = msg(
   'Live earthquakes and active fires, from USGS and NASA',
@@ -105,7 +112,7 @@ watch(step, async () => {
     ?.focus?.({ preventScroll: true });
 });
 const TITLES = [
-  msg('Welcome to God\'s Eye View'),
+  msg('Welcome to Mixantir'),
   msg('Where do you want to start?'),
   msg('Three things to know'),
 ];
@@ -233,8 +240,8 @@ function onSuppress(event) {
       <ul class="first-run-tips">
         <li class="first-run-tip first-run-tip--search">
           <span class="first-run-tip-art" aria-hidden="true"><UiIcon name="search" :size="null" /><i class="first-run-tip-caret"></i></span>
-          <strong>{{ t('Search places') }}</strong>
-          <small>{{ t('Type a place into the search bar.') }}</small>
+          <strong>{{ askJarvis ? t('Ask Jarvis') : t('Search places') }}</strong>
+          <small>{{ askJarvis ? t('Press the orb, ⌘K or / and type a place.') : t('Type a place into the search bar.') }}</small>
         </li>
         <li class="first-run-tip first-run-tip--layers">
           <span class="first-run-tip-art" aria-hidden="true"><UiIcon name="layers" :size="null" /><i class="first-run-tip-dot"></i></span>
@@ -252,7 +259,7 @@ function onSuppress(event) {
         <div v-if="stories.available" class="first-run-link-card first-run-stories">
           <div class="first-run-preview first-run-preview--stories" aria-hidden="true"><UiIcon name="movie" :size="null" /></div>
           <div class="first-run-link-body">
-            <p class="first-run-mode-title"><strong translate="no">GEV Stories</strong> <span class="first-run-tag">{{ t('NEW') }}</span></p>
+            <p class="first-run-mode-title"><strong translate="no">Mixantir Stories</strong> <span class="first-run-tag">{{ t('NEW') }}</span></p>
             <p class="first-run-mode-copy">{{ t('Curated, interactive views of what is happening on Earth. Play one, take over the map whenever you like, then pick the story back up.') }}</p>
           </div>
           <UiButton class="first-run-link-button" data-first-run-stories :aria-disabled="String(settling || launcher?.busy === 'true')" @click="openStories">{{ t('BROWSE STORIES') }}</UiButton>
@@ -283,7 +290,7 @@ function onSuppress(event) {
             <span class="first-run-link-badge" aria-hidden="true">B</span>
             <span class="first-run-link-body"><strong translate="no">bilawal.ai</strong></span>
           </a>
-          <a class="first-run-link-card first-run-link-card--quiet" :href="FIRST_RUN_LINKS.halfpixel" :data-callout="t('The studio behind GEV')" target="_blank" rel="noopener noreferrer">
+          <a class="first-run-link-card first-run-link-card--quiet" :href="FIRST_RUN_LINKS.halfpixel" :data-callout="t('The studio behind God\'s Eye View')" target="_blank" rel="noopener noreferrer">
             <span class="first-run-link-badge" aria-hidden="true">HP</span>
             <span class="first-run-link-body"><strong translate="no">halfpixel.ai</strong></span>
           </a>

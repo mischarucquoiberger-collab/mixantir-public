@@ -1212,6 +1212,20 @@
   border-radius: 999px;
 }
 
+/* The panel's badge colours: a loading or an older frame in amber, a failed
+   or offline one in red; otherwise the green above. */
+.cctv-preview__badge[data-frame-state='loading'],
+.cctv-preview__badge[data-feed-tone='warn'] {
+  color: #ffe59b;
+  border-color: rgba(255, 205, 92, 0.45);
+}
+
+.cctv-preview__badge[data-frame-state='error'],
+.cctv-preview__badge[data-feed-tone='bad'] {
+  color: #ffb0b0;
+  border-color: rgba(255, 102, 102, 0.5);
+}
+
 .cctv-preview__name {
   margin: 0;
   color: rgba(236, 244, 248, 0.94);
@@ -1336,6 +1350,18 @@
   border-radius: 999px;
 }
 
+.cctv-popup__badge[data-frame-state='loading'],
+.cctv-popup__badge[data-feed-tone='warn'] {
+  color: #ffe59b;
+  border-color: rgba(255, 205, 92, 0.45);
+}
+
+.cctv-popup__badge[data-frame-state='error'],
+.cctv-popup__badge[data-feed-tone='bad'] {
+  color: #ffb0b0;
+  border-color: rgba(255, 102, 102, 0.5);
+}
+
 /* A UiCloseButton (close-button.css). */
 .cctv-popup__close {
   display: grid;
@@ -1357,6 +1383,21 @@
   width: 100%;
   max-height: 72vh;
   object-fit: contain;
+  background: #000;
+  border-radius: 8px;
+}
+
+/* The popup without a picture: the card's empty text in a 16:9 box. */
+.cctv-popup__empty {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  color: rgba(199, 214, 222, 0.5);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.12rem;
+  text-transform: uppercase;
+  text-align: center;
   background: #000;
   border-radius: 8px;
 }

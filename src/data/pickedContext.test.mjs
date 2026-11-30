@@ -97,3 +97,175 @@ test('disabled layers, trails and empty picks never resolve', () => {
   assert.equal(resolvePickedContext(hit('unknown'), { dataManager: manager() }), null);
   assert.equal(pickedKindForLayer('ais-live-vessels'), 'vessel');
 });
+
+// A camera drawn in parts (its icon, four frustum lines, the cap and the
+// picture plane): the layer's pick owner claims every part, and the layer
+// names the camera a part belongs to (`pickedItemId`). Lane c, 2026-11-23.
+function cameraLayer({ asked = [], pickedItemId } = {}) {
+  const parts = new Map([
+    ['cctv-tfl-1-ray-br', 'tfl-1'],
+    ['cctv-tfl-1-cap', 'tfl-1'],
+    ['cctv-tfl-1-plane', 'tfl-1'],
+  ]);
+  registerPickOwner(
+    'cctv',
+    (id) => id === 'tfl-1' || parts.has(id) || id === 'cctv-gizmo-ring',
+  );
+  return manager({
+    enabled: new Set(['flights', 'cctv']),
+    modules: {
+      cctv: {
+        pickedItemId:
+          pickedItemId ||
+          ((id) => {
+            asked.push(id);
+            return parts.get(id) ?? null;
+          }),
+      },
+      flights: {
+        findByQuery: (q) =>
+          q === 'a1b2c3' ? { icao24: 'a1b2c3', callsign: 'UPS793' } : null,
+      },
+    },
+  });
+}
+
+test('a part of a camera’s drawing resolves as the camera, as a click on its icon does', () => {
+  const dataManager = cameraLayer();
+  try {
+    const icon = resolvePickedContext(
+      { set: 'cctv:1:icons', id: 'tfl-1', surface: false },
+      { dataManager },
+    );
+    assert.equal(icon?.id, 'tfl-1');
+    for (const [set, id] of [
+      ['cctv:1:coverage', 'cctv-tfl-1-ray-br'],
+      ['cctv:1:coverage', 'cctv-tfl-1-cap'],
+      ['cctv:1:plane', 'cctv-tfl-1-plane'],
+    ]) {
+      const part = resolvePickedContext(
+        { set, id, meta: { cameraId: 'tfl-1' }, surface: false },
+        { dataManager },
+      );
+      assert.deepEqual(part, icon, `${id} names the camera`);
+    }
+  } finally {
+    unregisterPickOwner('cctv');
+  }
+});
+
+test('ids of other families pass through untouched; the layer is asked only for its own parts', () => {
+  const asked = [];
+  const dataManager = cameraLayer({ asked });
+  try {
+    // The camera's own icon, and a part the layer names no camera for.
+    assert.deepEqual(
+      resolvePickedContext(
+        { set: 'cctv:1:icons', id: 'tfl-1', surface: false },
+        { dataManager },
+      ),
+      {
+        layerId: 'cctv',
+        id: 'tfl-1',
+        label: 'cctv',
+        kind: 'feature',
+        lat: null,
+        lon: null,
+        altitudeM: null,
+      },
+    );
+    assert.equal(
+      resolvePickedContext(
+        { set: 'gizmo:1', id: 'cctv-gizmo-ring', surface: false },
+        { dataManager },
+      )?.id,
+      'cctv-gizmo-ring',
+    );
+    assert.deepEqual(asked, ['tfl-1', 'cctv-gizmo-ring']);
+    asked.length = 0;
+    // Another layer's item, empty globe, nothing, an unowned id.
+    registerPickOwner('flights', (id) => id === 'a1b2c3');
+    assert.deepEqual(
+      resolvePickedContext(
+        { set: 'flights:1', id: 'a1b2c3', surface: false },
+        { dataManager },
+      ),
+      {
+        layerId: 'flights',
+        id: 'a1b2c3',
+        label: 'UPS793',
+        kind: 'aircraft',
+        lat: null,
+        lon: null,
+        altitudeM: null,
+      },
+    );
+    unregisterPickOwner('flights');
+    assert.equal(
+      resolvePickedContext(
+        { set: '', id: null, surface: true },
+        { dataManager },
+      ),
+      null,
+    );
+    assert.equal(resolvePickedContext(null, { dataManager }), null);
+    assert.equal(
+      resolvePickedContext(
+        { set: 'x:1', id: 'unknown', surface: false },
+        { dataManager },
+      ),
+      null,
+    );
+    // A part that already names the id it picks as (Street Level).
+    assert.equal(
+      resolvePickedContext(
+        {
+          set: 'cctv:1:coverage',
+          id: 'cctv-tfl-1-cap',
+          meta: { pick: 'tfl-1' },
+          surface: false,
+        },
+        { dataManager },
+      )?.id,
+      'tfl-1',
+    );
+    assert.deepEqual(asked, [], 'only an owned part of the layer is asked');
+  } finally {
+    unregisterPickOwner('cctv');
+    unregisterPickOwner('flights');
+  }
+});
+
+test('a part keeps its own id when its layer names nothing usable, or is off', () => {
+  const part = { set: 'cctv:1:coverage', id: 'cctv-tfl-1-cap', surface: false };
+  try {
+    for (const pickedItemId of [
+      () => {
+        throw new Error('layer going away');
+      },
+      () => 'cctv-tfl-1-cap',
+      () => '',
+      () => 42,
+      // An id another layer owns: the click stays in the camera layer.
+      () => 'a1b2c3',
+    ]) {
+      const dataManager = cameraLayer({ pickedItemId });
+      registerPickOwner('flights', (id) => id === 'a1b2c3');
+      assert.equal(
+        resolvePickedContext(part, { dataManager })?.id,
+        'cctv-tfl-1-cap',
+      );
+      unregisterPickOwner('flights');
+      unregisterPickOwner('cctv');
+    }
+    // A layer that is off is not asked and resolves nothing.
+    const asked = [];
+    const dataManager = cameraLayer({ asked });
+    dataManager.isEnabled = (id) => id === 'flights';
+    assert.equal(resolvePickedContext(part, { dataManager }), null);
+    assert.deepEqual(asked, []);
+  } finally {
+    unregisterPickOwner('cctv');
+    unregisterPickOwner('flights');
+  }
+});

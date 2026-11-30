@@ -71,6 +71,12 @@ Workaround:
   link: a shared view is laid out from the link, not from what this browser has
   stored, so open the panel from its header control instead.
 
+Since 2026-11-30 the owner's start state (`src/startState.js`) decides the
+panels at every start: UTILITIES and CCTV open, DISPLAY collapsed, whatever this
+browser has stored, so the console lines above change nothing while it is on (a
+shared view's own panel state still applies after it). The stored choices
+apply again, exactly as described above, when `OWNER_START_ON` is `false`.
+
 Related keys (current versions):
 - Panel collapsed state: `godsEyeView.v6.panelCollapsed.<panel-id>` — `'0'` open,
   `'1'` closed, absent means the panel's own default. A view opened from a share
@@ -185,6 +191,26 @@ Status: Open (limits)
 - `/api/news/*` refuses cross-site browser requests and requests carrying
   reverse-proxy forwarding headers, like the other key-spending routes
   (SECURITY.md): behind a reverse proxy the News layer reads unavailable.
+
+---
+
+### Jarvis
+Status: Open (limits)
+
+- The microphone's live conversation still speaks with OpenAI's own Realtime
+  voice, not Jarvis's. Questions typed or held under his line, and those
+  sent from History, are answered in Jarvis's voice; only the live
+  conversation keeps OpenAI's.
+- The Mac menu's Stop Music stops only the splash song; the app's own music
+  under Jarvis goes on (the sound button's music switch stops it).
+- OpenAI has announced that its speech models (`/v1/audio/speech`, the
+  fallback voice) end on 2027-01-06, and ElevenLabs's old default voices end
+  on 2026-12-31. The default ElevenLabs voices here are already their
+  replacements, and a key whose account has neither picks a voice from its
+  own list; after 2027-01-06 a setup without ElevenLabs will speak nothing
+  and show only his words.
+- A voice picked from the account's list is asked for once per key while the
+  server runs; a Voices right added to the key later is seen after a restart.
 
 ---
 

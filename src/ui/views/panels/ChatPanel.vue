@@ -1,9 +1,12 @@
 <script setup>
-import { nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { t } from '../../../i18n/index.js';
 import { useVoiceStore } from '../../stores/voice.js';
-import { ASSISTANT_NAME } from '../../../voice/control.js';
+import { assistantName } from '../../../voice/control.js';
+import { useJarvisStore } from '../../stores/jarvis.js';
+import { jarvisEnabled } from '../../../jarvis/enabled.js';
+import { JARVIS_EVENTS } from '../../stores/omnibar.js';
 import PanelLayoutButtons from './PanelLayoutButtons.vue';
 import UiButton from '../../kit/UiButton.vue';
 import UiIcon from '../../kit/UiIcon.vue';
@@ -16,6 +19,52 @@ import UiSelect from '../../kit/UiSelect.js';
 const props = defineProps({ view: { type: Object, required: true } });
 const store = useVoiceStore();
 const { controls, chat: messages } = storeToRefs(store);
+// While Jarvis is on, the chat names him.
+const jarvis = useJarvisStore();
+const jarvisOn = computed(() => jarvisEnabled() && jarvis.on);
+const who = computed(() => assistantName(jarvisOn.value));
+// While his talk is mounted a question typed here is his (SPEC 27.4.4): it
+// goes to his exchange and is answered by his one voice; attachments stay
+// with this draft.
+const talkMounted = computed(() => jarvisOn.value && jarvis.talk === 'mounted');
+// The panel's heading: while his talk is mounted the panel is the History
+// its button opened, so it bears that button's word; in the phone layout and
+// wherever the old bar is mounted it stays the chat.
+const heading = computed(() => (talkMounted.value ? t('History') : jarvisOn.value ? t('JARVIS CHAT') : t('MIXANTIR CHAT')));
+// The status line at rest says "Silent chat · microphone off", which is false
+// while his talk has the bar's place (the switch of the Settings note,
+// VoiceControl.vue chatNote): his answers are spoken there and one holds the
+// orb to talk. Every other status (a turn's own state) stays as written.
+const status = computed(() =>
+  jarvisEnabled() && jarvis.barGone && props.view.chat.idleLine ? t('Jarvis speaks his answers · hold the orb to talk') : props.view.chat.status,
+);
+const input = ref(null);
+// The one path of a question typed here while his talk is mounted (Enter and
+// Send alike; a quick prompt or a suggestion fills the draft, which then
+// takes it): his exchange, his voice, the one record. The draft's
+// attachments go with it ('chat-attach-next'); a row that runs instead
+// leaves them shown in the draft for the next question.
+function askJarvis() {
+  const field = input.value;
+  const text = String(field?.value ?? '').trim();
+  if (!text) return;
+  if (props.view.chat.attachments.length) emit('chat-attach-next', text);
+  globalThis.dispatchEvent?.(new CustomEvent(JARVIS_EVENTS.ask, { detail: { text } }));
+  if (field) field.value = '';
+  emit('chat-input', '');
+}
+function onChatKeydown(event) {
+  if (talkMounted.value && event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    askJarvis();
+    return;
+  }
+  emit('chat-keydown', event);
+}
+function onSubmit() {
+  if (talkMounted.value) askJarvis();
+  else emit('chat-submit');
+}
 const emit = (name, ...args) => controls.value?.emit(name, ...args);
 const list = ref(null);
 const layerChoice = ref('');
@@ -66,7 +115,7 @@ const quickPrompts = () => [t('Fly to Tokyo'), t('Show live flights')];
 <template>
   <section id="gev-chat-panel" :hidden="!props.view.chat.open" :data-minimized="props.view.chat.minimized ? 'true' : undefined" :aria-label="t('AI chat')">
     <header class="gev-chat-header">
-      <div><strong>{{ t('GEV CHAT') }}</strong><p>{{ t('Ask about the map. Tell it where to go.') }}</p></div>
+      <div><strong>{{ heading }}</strong><p>{{ t('Ask about the map. Tell it where to go.') }}</p></div>
       <div id="gev-chat-header-actions">
         <PanelLayoutButtons :docked="props.view.layout.docked" :minimized="props.view.chat.minimized" @dock="emit('layout-dock')" @minimize="emit('chat-minimize')" />
         <UiButton v-if="props.view.panel" id="gev-voice-settings-button" class="gev-voice-settings-button" :aria-label="t('Settings')" :title="t('Settings')" aria-controls="gev-voice-panel" :aria-expanded="String(props.view.voicePanel.settingsExpanded)" @click="emit('settings-button')"><UiIcon name="settings" class="gev-voice-settings-icon" :size="null" /></UiButton>
@@ -81,10 +130,10 @@ const quickPrompts = () => [t('Fly to Tokyo'), t('Show live flights')];
         <UiButton v-for="prompt in quickPrompts()" :key="prompt" :hidden="!props.view.chat.quickChecked" @click="emit('chat-prompt', prompt)">{{ prompt }}</UiButton>
       </div>
       <div v-for="message in messages" :key="message.id" class="gev-chat-message" :data-role="message.role">
-        <small>{{ message.role === 'user' ? t('YOU') : ASSISTANT_NAME }}</small><span>{{ message.text }}</span>
+        <small>{{ message.role === 'user' ? t('YOU') : who }}</small><span>{{ message.text }}</span>
       </div>
     </div>
-    <p id="gev-chat-status" role="status">{{ props.view.chat.status }}</p>
+    <p id="gev-chat-status" role="status">{{ status }}</p>
     <!-- Stays under the status for the whole conversation. -->
     <p v-if="props.view.chat.authNote" id="gev-chat-auth-note">{{ props.view.chat.authNote }}</p>
     <div id="gev-chat-attachments" :aria-label="t('Attachments')" :hidden="!props.view.chat.attachments.length">
@@ -104,7 +153,7 @@ const quickPrompts = () => [t('Fly to Tokyo'), t('Show live flights')];
       <input id="gev-chat-file" type="file" accept=".txt,.md,.csv,.json,.geojson" multiple hidden @change="emit('chat-files', $event.target)" />
     </div>
     <aside id="gev-chat-mini-reply" :hidden="!props.view.chat.miniReply" :aria-label="t('Latest AI response')">
-      <header><span translate="no">{{ ASSISTANT_NAME }}</span><UiButton id="gev-chat-expand-reply" :aria-label="t('Expand conversation')" :title="t('Expand conversation')" @click="emit('chat-restore')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"></path></svg></UiButton></header>
+      <header><span translate="no">{{ who }}</span><UiButton id="gev-chat-expand-reply" :aria-label="t('Expand conversation')" :title="t('Expand conversation')" @click="emit('chat-restore')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"></path></svg></UiButton></header>
       <p id="gev-chat-mini-text" aria-live="polite">{{ props.view.chat.miniReply }}</p>
     </aside>
     <div id="gev-chat-suggestions" :aria-label="t('Command suggestions')" :hidden="!props.view.chat.suggestions.length">
@@ -113,10 +162,10 @@ const quickPrompts = () => [t('Fly to Tokyo'), t('Show live flights')];
         <UiButton v-for="command in group.items" :key="command" :title="command" @click="emit('chat-suggestion', command)">{{ command }}</UiButton>
       </div>
     </div>
-    <form id="gev-chat-form" @submit.prevent="emit('chat-submit')">
+    <form id="gev-chat-form" @submit.prevent="onSubmit()">
       <UiButton id="gev-chat-restore" :aria-label="t('Expand chat')" :title="t('Expand chat')" @click="emit('chat-restore')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z"></path></svg></UiButton>
       <UiButton id="gev-chat-attach" :disabled="props.view.chat.busy" :aria-label="t('Add attachment')" :aria-expanded="String(props.view.chat.attachMenuOpen)" aria-controls="gev-chat-attach-menu" @click="emit('chat-attach-toggle')" @keydown="emit('chat-attach-keydown', $event)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m8 12 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"></path></svg></UiButton>
-      <textarea id="gev-chat-input" v-owned-draft="{ text: props.view.chat.draft, revision: props.view.chat.draftRevision }" :rows="props.view.chat.rows" maxlength="4000" :aria-label="t('Message GEV')" :placeholder="t('Ask GEV anything about the map…')" @input="emit('chat-input', $event.target.value)" @keydown="emit('chat-keydown', $event)"></textarea>
+      <textarea id="gev-chat-input" ref="input" v-owned-draft="{ text: props.view.chat.draft, revision: props.view.chat.draftRevision }" :rows="props.view.chat.rows" maxlength="4000" :aria-label="jarvisOn ? t('Message Jarvis') : t('Message Mixantir')" :placeholder="jarvisOn ? t('Ask Jarvis anything about the map…') : t('Ask Mixantir anything about the map…')" @input="emit('chat-input', $event.target.value)" @keydown="onChatKeydown"></textarea>
       <UiButton id="gev-chat-send" :type="props.view.chat.busy ? 'button' : 'submit'" :disabled="props.view.chat.sendDisabled" :data-busy="String(props.view.chat.busy)" :aria-label="props.view.chat.busy ? t('Stop reply') : t('Send message')" :title="props.view.chat.busy ? t('Stop reply') : t('Send message')" @click="props.view.chat.busy && emit('chat-stop')"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path class="gev-chat-enter-icon" d="M19 5v8H5m5-5-5 5 5 5"></path><rect class="gev-chat-stop-icon" x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"></rect></svg></UiButton>
     </form>
   </section>

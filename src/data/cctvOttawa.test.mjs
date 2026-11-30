@@ -59,7 +59,10 @@ const ottawaPayload = (rows) => Response.json({ cameras: rows });
 test('without OTTAWA_CAMERA_CERTIFICATE the Ottawa pack is skipped with no request, logged once', async (t) => {
   _resetOttawaCertificateWarningForTest();
   const lines = [];
-  t.mock.method(console, 'warn', (line) => lines.push(String(line)));
+  const warned = [];
+  // The "key not set" note is information: console.log, never console.warn.
+  t.mock.method(console, 'log', (line) => lines.push(String(line)));
+  t.mock.method(console, 'warn', (line) => warned.push(String(line)));
   const fetchMock = t.mock.method(globalThis, 'fetch', async () => {
     throw new Error('no request expected');
   });
@@ -71,6 +74,7 @@ test('without OTTAWA_CAMERA_CERTIFICATE the Ottawa pack is skipped with no reque
   assert.equal(fetchMock.mock.callCount(), 0);
   assert.equal(lines.length, 1);
   assert.match(lines[0], /OTTAWA_CAMERA_CERTIFICATE/);
+  assert.deepEqual(warned, []);
 });
 
 test('Ottawa frame URLs are signed only inside the opendata camera path', () => {

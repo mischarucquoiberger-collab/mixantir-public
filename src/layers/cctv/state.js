@@ -40,6 +40,68 @@ export function createState({ services }) {
 
   layerState._autoHop = false;
 
+  // Only cameras whose live video is on air now (SPEC 22.4): the camera list
+  // is read from /api/cctv/sources?live=1. `_loadedLiveOnly` is the choice the
+  // current records were read with (null before the first read).
+  layerState._liveOnly = true;
+  layerState._loadedLiveOnly = null;
+  // The catalog read in flight ({ liveOnly, abort }), and whether one is.
+  layerState._catalogRequest = null;
+  layerState._catalogLoading = false;
+  // The token of the init whose read owns `_catalogLoading`, or null.
+  layerState._catalogLoadingToken = null;
+  // How many init() runs are under way (a re-init can overlap an older one).
+  layerState._initInFlight = 0;
+  // A reload in place after a LIVE ONLY change: { enabled, activeCameraId,
+  // openingProvisional, autoHopSuspended } kept from before the first change.
+  layerState._catalogReload = null;
+  // True while a reload's enable() opens no camera (the person had cleared it).
+  layerState._reloadKeepsNone = false;
+  // The ids (strings) of the loaded list's cameras, or null before a read.
+  layerState._loadedSourceIds = null;
+  // The server's `live` summary of the last live read, or null.
+  layerState._liveCensus = null;
+  // The live list watch (SPEC 22.9, lifecycle.js) asks for the live list again
+  // every 4 minutes, or 60 s after an incomplete answer; this is its timer.
+  layerState._liveRecheckTimer = 0;
+  layerState._liveRecheckAbort = null;
+  // Later reads of an incomplete live list in a row (at most 5, then 4 min).
+  layerState._liveRecheckCount = 0;
+  // While the watch runs, its listener on the layer's notifications, and the
+  // active camera's id when last seen with its video down (else null).
+  layerState._liveDownListener = null;
+  layerState._liveDownSeen = null;
+  // The early ask 3 s after that video went down, and when the last one was
+  // planned (Date.now(), null before any): at most one per 30 s.
+  layerState._liveDownTimer = 0;
+  layerState._liveDownAskAt = null;
+  // The wait (ms) the watch's last armed ask got, 0 before the first.
+  layerState._liveWatchDelay = 0;
+  // An ask fell due while the page was hidden: it is made when it is shown.
+  layerState._liveWatchDue = false;
+  // Whether the last live answer was complete (false: the 60 s wait applies).
+  layerState._liveLastComplete = true;
+  // Whether the last live answer's census was ready (false: the 4, 10, 25,
+  // 60 s series applies, SPEC 22.12).
+  layerState._liveLastReady = true;
+  // Whether the last live list read failed twice (catalog.js): it then counts
+  // as not ready and is asked again on that series.
+  layerState._liveListReadFailed = false;
+  // The warm ask before the first start still in flight (warmList.js):
+  // { liveOnly, at, promise }; the first read waits for it.
+  layerState._prefetchInFlight = null;
+  // When the list the last read used was made (catalog.js).
+  layerState._listAnsweredAt = 0;
+  // When the last live list answer landed (Date.now()), 0 before any.
+  layerState._liveListAnsweredAt = 0;
+  // A changed live list waits for a quiet moment to be loaded.
+  layerState._liveListStale = false;
+  // The 15 s look for that quiet moment.
+  layerState._liveQuietTimer = 0;
+  // True while a live wall session is open: the list is never reloaded under it.
+  layerState._liveWallOpen = false;
+  layerState._prefetchedCatalog = null;
+
   // True while the active camera is the one enable() opened on and nobody has
   // chosen a camera since: each settled move then re-picks the one nearest
   // the view, so a share flight that lands after enable still opens nearby.
@@ -69,6 +131,12 @@ export function createState({ services }) {
   layerState._lastError = null;
 
   layerState._healthById = new Map();
+
+  // The quiet health read that follows a settled panel picture (health.js).
+  layerState._healthFollowUpTimer = 0;
+
+  // Camera packs whose key is not set or was refused (catalog.js packNotesFrom).
+  layerState._packNotes = Object.freeze([]);
 
   layerState._calibrationById = new Map();
 

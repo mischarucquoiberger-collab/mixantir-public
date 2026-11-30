@@ -3,6 +3,14 @@ import {
   CCTV_OVERLAY_SOURCE_ID,
 } from '../../data/cctvCards.js';
 import { isTrackingClickGesture } from '../../data/trackingClickGesture.js';
+import { GIZMO_ID_PREFIX } from '../../data/cctvGizmo.js';
+
+/**
+ * A part of a camera's drawing, `cctv-<camera id>-<part>`: the ids the
+ * layer's pick owner (lifecycle.js) claims besides the cameras' own.
+ */
+const CAMERA_PART_ID =
+  /^cctv-(.+)-(?:ray-tl|ray-tr|ray-br|ray-bl|cap|plane|plane-label)$/;
 
 export function createSelection({
   state: layerState,
@@ -274,6 +282,27 @@ export function createSelection({
   function extractPickedCameraId(picked) {
     return parts.rendering.extractPickedCameraId(picked);
   }
+
+  /**
+   * The camera a picked part of the layer's drawing is drawn for, for code
+   * that names a click by its whole item (src/data/pickedContext.js): a
+   * frustum line, the cap or the picture plane is its camera, and an ADJUST
+   * handle (`cctv-gizmo-<part>`) the active camera it is drawn on. Null for
+   * a camera's own id (its icon) and for every other id.
+   * @param {string} pickedId - A picked item's id.
+   * @returns {string|null}
+   */
+  function pickedPartCameraId(pickedId) {
+    const records = layerState._recordById;
+    if (typeof pickedId !== 'string' || !records || records.has(pickedId))
+      return null;
+    if (pickedId.startsWith(GIZMO_ID_PREFIX)) {
+      const active = layerState._activeCameraId;
+      return active && records.has(active) ? active : null;
+    }
+    const part = CAMERA_PART_ID.exec(pickedId);
+    return part && records.has(part[1]) ? part[1] : null;
+  }
   return {
     getActiveRecord,
     bindCctvWorldClickGesture,
@@ -282,5 +311,6 @@ export function createSelection({
     deactivateActiveCamera,
     cctvEmptyClickDeselects,
     extractPickedCameraId,
+    pickedPartCameraId,
   };
 }

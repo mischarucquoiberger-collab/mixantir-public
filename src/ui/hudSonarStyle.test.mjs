@@ -549,7 +549,7 @@ test('the desktop bottom row: credits on the Power Up baseline, the dock lifted,
       );
       assert.match(
         trays,
-        /:has\(#command-dock > #gev-voice-control\)\s*\)\s*#cesium-credits\s*\.cesium-widget-credits \{\s*width: max-content;\s*max-width: calc\(100vw - 1\.5rem - 26rem\);/,
+        /:has\(\s*#command-dock > #gev-voice-control\s*\)\s*\)\s*#cesium-credits\s*\.cesium-widget-credits \{\s*width: max-content;\s*max-width: calc\(100vw - 1\.5rem - 26rem\);/,
       );
       return anchor && box && [null, anchor[1], box[1]];
     })(),

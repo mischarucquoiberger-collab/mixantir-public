@@ -1,0 +1,35 @@
+appId: local.godseyeview.desktop
+copyright: Mixantir is based on God's Eye View, MIT licensed, Copyright (c) 2026 Bilawal Sidhu. Desktop wrapper built locally.
+directories:
+  output: release
+  buildResources: build
+files:
+  - src/**/*
+  - generated/**/*
+  - package.json
+asar: true
+asarUnpack:
+  - src/server/**
+  - generated/intro/media/**
+npmRebuild: false
+publish: null
+mac:
+  target:
+    - target: dir
+      arch: [arm64]
+  # prettier-ignore
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  notarize: false
+  darkModeSupport: true
+  category: public.app-category.utilities
+  icon: build/icon.icns
+  extendInfo:
+    NSMicrophoneUsageDescription: Mixantir uses the microphone for voice control, only while voice is switched on.
+    NSLocationUsageDescription: Mixantir uses your location to place your radio receiver on the globe when you ask it to.
+    NSLocationWhenInUseUsageDescription: Mixantir uses your location to place your radio receiver on the globe when you ask it to.
+    NSDesktopFolderUsageDescription: Mixantir runs from its project folder and needs to read it.
+    NSDocumentsFolderUsageDescription: Mixantir runs from its project folder and needs to read it.
+    NSDownloadsFolderUsageDescription: Mixantir runs from its project folder and needs to read it.
+    NSLocalNetworkUsageDescription: Mixantir connects to devices on your network only for voice calls and for local receivers you have configured.

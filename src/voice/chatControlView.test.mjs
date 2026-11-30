@@ -396,3 +396,310 @@ test('a provider switch carries chat Settings to the next mount', async (t) => {
   assert.equal(open.chat.presentation(), null);
   assert.equal(mount().chat.presentation(), null);
 });
+
+// Jarvis follows typed turns by three window events, once each per turn.
+function turnEvents(t) {
+  const seen = [];
+  const names = ['pending', 'reply', 'idle'];
+  const listeners = names.map((name) => {
+    const listener = (event) =>
+      seen.push(name === 'reply' ? `reply:${event.detail.text}` : name);
+    window.addEventListener(`mixantir:chat-${name}`, listener);
+    return [name, listener];
+  });
+  t.after(() => {
+    for (const [name, listener] of listeners)
+      window.removeEventListener(`mixantir:chat-${name}`, listener);
+  });
+  return seen;
+}
+
+test('a typed turn sends pending as it goes out, then its final answer once', async (t) => {
+  const frames = manualFrames(t);
+  const seen = turnEvents(t);
+  const { ui, session, send, reply, texts } = chat(t);
+  ui.emit('chat-button');
+  await send('Fly to Tokyo');
+  assert.deepEqual(seen, ['pending']);
+  // A tool-call round: the map works, nothing is announced.
+  session.emit({ type: 'action-call', name: 'fly_to_location' });
+  session.emit({ type: 'state', state: 'executing' });
+  assert.deepEqual(seen, ['pending']);
+  reply('Flying to Tokyo now.', { final: true });
+  session.emit({ type: 'completion', status: 'completed' });
+  assert.deepEqual(seen, ['pending', 'reply:Flying to Tokyo now.']);
+  // The turn's later state changes send nothing more.
+  session.emit({ type: 'state', state: 'listening' });
+  session.emit({ type: 'completion', status: 'completed' });
+  assert.deepEqual(seen, ['pending', 'reply:Flying to Tokyo now.']);
+  while (frames.pending) frames.step();
+  assert.equal(ui.state.chat.status, 'Silent chat · microphone off');
+  assert.deepEqual(texts(), [
+    'user:Fly to Tokyo',
+    'assistant:Flying to Tokyo now.',
+  ]);
+  // The next question is its own turn.
+  await send('Show live flights');
+  reply('Live flights are on.', { itemId: 'reply-2', final: true });
+  session.emit({ type: 'completion', status: 'completed' });
+  assert.deepEqual(seen, [
+    'pending',
+    'reply:Flying to Tokyo now.',
+    'pending',
+    'reply:Live flights are on.',
+  ]);
+});
+
+test('a typed turn that ends without an answer sends idle once', async (t) => {
+  manualFrames(t);
+  const cases = {
+    'an error': ({ session }) =>
+      session.emit({ type: 'state', state: 'error', detail: 'Offline' }),
+    'an interrupted reply': ({ session }) =>
+      session.emit({ type: 'completion', status: 'cancelled' }),
+    'a completed turn with no text': ({ session }) =>
+      session.emit({ type: 'completion', status: 'completed' }),
+    'Stop that cancels the turn': ({ ui }) => ui.emit('chat-stop'),
+    'Stop that ends the session': ({ ui }) => ui.emit('chat-stop'),
+    'the chat closing': ({ ui }) => ui.emit('chat-close'),
+    'the control going away': ({ control }) => control.destroy(),
+  };
+  for (const [name, end] of Object.entries(cases)) {
+    const seen = [];
+    const record = (event) => seen.push(event.type.slice(14));
+    const types = ['pending', 'reply', 'idle'].map((n) => `mixantir:chat-${n}`);
+    for (const type of types) window.addEventListener(type, record);
+    const session = typedSession({
+      cancelTurn: name === 'Stop that cancels the turn',
+    });
+    if (session.adapter.cancelTurn)
+      session.adapter.cancelTurn = () =>
+        session.emit({ type: 'completion', status: 'cancelled' });
+    const parts = chat(t, { session });
+    parts.ui.emit('chat-button');
+    await parts.send('Fly to Tokyo');
+    end(parts);
+    session.emit({ type: 'completion', status: 'completed' });
+    session.emit({ type: 'state', state: 'idle' });
+    for (const type of types) window.removeEventListener(type, record);
+    assert.deepEqual(seen, ['pending', 'idle'], name);
+  }
+});
+
+test('a question the chat could not send ends its turn with idle', async (t) => {
+  const seen = turnEvents(t);
+  const session = typedSession();
+  session.sendText = () => false;
+  const { ui, send } = chat(t, { session });
+  ui.emit('chat-button');
+  await send('Fly to Tokyo');
+  assert.deepEqual(seen, ['pending', 'idle']);
+  assert.equal(ui.state.chat.status, 'Message was not sent. Try again.');
+  assert.equal(ui.state.chat.busy, false);
+});
+
+test('the live voice conversation sends no turn events', async (t) => {
+  const seen = turnEvents(t);
+  const { session } = chat(t, { session: typedSession() });
+  session.adapter.getStartOptions = () => ({ textOnly: false });
+  session.setState('listening');
+  session.emit({
+    type: 'transcript',
+    role: 'assistant',
+    itemId: 'voice-1',
+    text: 'Flying to Tokyo.',
+    final: true,
+  });
+  session.emit({ type: 'completion', status: 'completed' });
+  session.emit({ type: 'state', state: 'error', detail: 'Offline' });
+  session.setState('idle');
+  assert.deepEqual(seen, []);
+});
+
+test('a turn listener that throws changes nothing in the chat', async (t) => {
+  const frames = manualFrames(t);
+  const boom = () => {
+    throw new Error('listener');
+  };
+  const types = ['pending', 'reply', 'idle'].map((n) => `mixantir:chat-${n}`);
+  for (const type of types) window.addEventListener(type, boom);
+  t.after(() => {
+    for (const type of types) window.removeEventListener(type, boom);
+  });
+  const { ui, session, send, reply, texts } = chat(t);
+  ui.emit('chat-button');
+  await send('Fly to Tokyo');
+  assert.equal(ui.state.chat.status, 'Thinking…');
+  reply('Flying to Tokyo now.', { final: true });
+  session.emit({ type: 'completion', status: 'completed' });
+  while (frames.pending) frames.step();
+  assert.equal(ui.state.chat.status, 'Silent chat · microphone off');
+  assert.equal(ui.state.chat.busy, false);
+  assert.deepEqual(texts(), [
+    'user:Fly to Tokyo',
+    'assistant:Flying to Tokyo now.',
+  ]);
+});
+
+// While Jarvis's talk is mounted (SPEC 27.4.4 and 26.5.1): every question
+// typed in the History panel takes his one path, its attachments with it,
+// and a fault of his turn is said in his exchange, not in the error tray.
+async function jarvisTalk(t, pinia) {
+  const { setJarvisEnabledForTests } = await import('../jarvis/enabled.js');
+  const { useJarvisStore } = await import('../ui/stores/jarvis.js');
+  setJarvisEnabledForTests(true);
+  t.after(() => setJarvisEnabledForTests(null));
+  const jarvis = useJarvisStore(pinia);
+  jarvis.setPhase('docked');
+  jarvis.setTalk('mounted');
+  const asks = [];
+  const onAsk = (event) => asks.push(event.detail.text);
+  window.addEventListener('mixantir:jarvis-ask', onAsk);
+  t.after(() => window.removeEventListener('mixantir:jarvis-ask', onAsk));
+  return { jarvis, asks };
+}
+
+test('with his talk mounted, Send and Enter in the History panel both ask Jarvis, not the old chat', async (t) => {
+  const { pinia, settle } = mountVoiceView(t);
+  const { asks } = await jarvisTalk(t, pinia);
+  const { ui, session } = chat(t, { pinia });
+  ui.emit('chat-button');
+  await settle();
+  const input = $('#gev-chat-input');
+  input.value = 'and what about berlin';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+  $('#gev-chat-form').dispatchEvent(
+    new Event('submit', { bubbles: true, cancelable: true }),
+  );
+  await flush();
+  assert.deepEqual(asks, ['and what about berlin']);
+  assert.deepEqual(session.sent, [], 'the old chat sent nothing by itself');
+  assert.equal(input.value, '');
+  input.value = 'paris';
+  input.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await flush();
+  assert.deepEqual(asks, ['and what about berlin', 'paris']);
+});
+
+test("the panel's attachments go with the question its Send asked Jarvis, and only with it", async (t) => {
+  const { pinia, settle } = mountVoiceView(t);
+  await jarvisTalk(t, pinia);
+  const dataManager = {
+    layers: new Map([['quakes', { module: { name: 'Earthquakes' } }]]),
+    isEnabled: () => true,
+  };
+  const { ui, session } = chat(t, { pinia, dataManager });
+  ui.emit('chat-button');
+  await settle();
+  ui.emit('chat-layer', 'quakes');
+  await settle();
+  assert.equal(ui.state.chat.attachments.length, 1);
+  // The panel's Send: the mark, then his brain's chat turn.
+  ui.emit('chat-attach-next', 'what is this');
+  ui.emit('chat-ask', 'what is this');
+  await flush();
+  assert.match(session.sent[0], /^what is this\n\nAttached reference data/);
+  assert.match(session.sent[0], /Earthquakes/);
+  assert.deepEqual(ui.state.chat.attachments, [], 'sent once, then cleared');
+  assert.equal(ui.state.error.asked, true, 'the turn was his');
+});
+
+test("a fault of his talk's turn raises no error tray, nor does the live conversation's (SPEC 27.6.2)", async (t) => {
+  const { pinia, settle } = mountVoiceView(t);
+  const { jarvis } = await jarvisTalk(t, pinia);
+  const { ui, session } = chat(t, { pinia });
+  ui.emit('chat-ask', 'why is the sky blue');
+  await flush();
+  session.emit({ type: 'state', state: 'error', missingKey: true });
+  ui.update('root', { status: 'error' });
+  await settle();
+  assert.equal($('.gev-voice-error-tray'), null, 'his sentence only');
+  // The live conversation (not typed): his talk says its failure
+  // (src/jarvis/talk/mount.js), so the tray stays away too.
+  session.adapter.getStartOptions = () => ({ textOnly: false });
+  session.emit({ type: 'state', state: 'error' });
+  await settle();
+  assert.equal($('.gev-voice-error-tray'), null);
+  // With the talk not mounted (the last resort), a typed fault keeps it too.
+  session.adapter.getStartOptions = () => ({ textOnly: true });
+  jarvis.setTalk('failed');
+  session.emit({ type: 'state', state: 'error' });
+  await settle();
+  assert.ok($('.gev-voice-error-tray'));
+});
+
+// The History panel says what his talk says when the day's questions are
+// used up (src/jarvis/talk/words.js spent, the same catalog entry), with no
+// hint to try again; a throttle for a moment keeps its own sentence.
+test("the History panel says the day's questions are used up, as his talk does, and nothing about trying again", async (t) => {
+  const { t: translate } = await import('../i18n/index.js');
+  const { TALK_WORDS } = await import('../jarvis/talk/words.js');
+  const { pinia, settle } = mountVoiceView(t);
+  await jarvisTalk(t, pinia);
+  const { ui, session } = chat(t, { pinia });
+  const idle = [];
+  const onIdle = (event) => idle.push(event.detail);
+  window.addEventListener('mixantir:chat-idle', onIdle);
+  t.after(() => window.removeEventListener('mixantir:chat-idle', onIdle));
+  ui.emit('chat-button');
+  await settle();
+  const spent = translate(TALK_WORDS.spent);
+  ui.emit('chat-ask', 'why is the sky blue');
+  await flush();
+  // src/voice/textChat.js words the refusal that carried limit "day".
+  session.emit({
+    type: 'state',
+    state: 'error',
+    detail: translate("Today's questions are used up. Ask me again tomorrow."),
+    limit: 'day',
+  });
+  await settle();
+  assert.equal($('#gev-chat-status').textContent, spent);
+  assert.doesNotMatch($('#gev-chat-status').textContent, /try again|moment/i);
+  assert.equal($('.gev-voice-error-tray'), null, 'his talk says it');
+  assert.deepEqual(idle, [{ code: 'RATE_LIMITED', limit: 'day' }]);
+  // A throttle for a moment is what it was: its sentence, no day mark.
+  ui.emit('chat-ask', 'and the sea');
+  await flush();
+  session.emit({
+    type: 'state',
+    state: 'error',
+    detail: 'Too many chat requests. Try again in 60 s.',
+  });
+  await settle();
+  assert.equal(
+    $('#gev-chat-status').textContent,
+    'Too many chat requests. Try again in 60 s.',
+  );
+  assert.deepEqual(idle[1], { code: 'RATE_LIMITED' });
+});
+
+// The History panel words the idle line anew while Jarvis's talk has the
+// bar's place (ChatPanel.vue); the chat marks which status is that line.
+test('the status says when it is the idle "Silent chat" line, and only then', async (t) => {
+  const frames = manualFrames(t);
+  const { ui, session, send, reply } = chat(t);
+  assert.equal(ui.state.chat.status, 'Silent chat · microphone off');
+  assert.equal(ui.state.chat.idleLine, true, 'at rest');
+  ui.emit('chat-button');
+  await send('Fly to Tokyo');
+  assert.equal(ui.state.chat.status, 'Thinking…');
+  assert.equal(ui.state.chat.idleLine, false, "a turn's own state");
+  reply('Flying to Tokyo now.', { final: true });
+  session.emit({ type: 'completion', status: 'completed' });
+  while (frames.pending) frames.step();
+  assert.equal(ui.state.chat.status, 'Silent chat · microphone off');
+  assert.equal(ui.state.chat.idleLine, true, 'at rest again');
+  await send('Fly to Paris');
+  session.emit({ type: 'completion', status: 'failed' });
+  while (frames.pending) frames.step();
+  assert.equal(ui.state.chat.status, 'Reply interrupted. You can try again.');
+  assert.equal(ui.state.chat.idleLine, false, 'an interrupted reply');
+});

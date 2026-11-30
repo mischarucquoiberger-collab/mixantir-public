@@ -29,6 +29,7 @@
 // Only the first row can be the default, and the pointer never makes one:
 // a hovered row is chosen by a click, and the arrow keys choose any row.
 
+import { foldName } from '../data/wikidataCities.js';
 import { hasActionVerb, isRealQuestion } from './omnibarIntent.js';
 
 /**
@@ -173,5 +174,135 @@ export function enterDefault(items, text, parsed, context) {
   if (!line || /^>\s*$/.test(line)) return -1;
   return items.length && mayRunOnEnter(items[0], line, parsed, context)
     ? 0
+    : -1;
+}
+
+// ── Enter under a line that is not the Omnibar's own ─────────────────
+// Jarvis's line ("Ask Jarvis anything", SPEC 27.5) and the omnibar store's
+// resolveLine, and nothing else, read Enter by a stricter rule than the
+// bar's (the lead's rule of 2026-11-30): that line asks Jarvis by itself, so
+// a row runs on Enter only when the line asks for it outright:
+//   (a) a row chosen with the arrow keys or the pointer (Omnibar.vue: the
+//       choice is the person's, and this rule is not asked);
+//   (b) a plan, a layer or a command row exactly as enterDefault runs it (a
+//       verb of ACTION_VERB, a command's exact label, a whole layer name
+//       with a place), and the rows that stand for one: a count of a layer
+//       in a place ("flights over Texas") and Draw's options asked for with
+//       a verb;
+//   (c) a place row only when the line is the place: the whole line, or the
+//       place after a verb of going ("go to Paris"), with case and accents
+//       folded, is the name of a place the app knows without asking a
+//       network (`knownPlace`: a bundled city or place, a landmark of the
+//       city in view, a recent place; a name before a comma counts, "Paris,
+//       Texas"), or the name of the top suggestion once the suggester has
+//       answered. Coordinates are a place outright. A thing loaded on the
+//       map runs likewise only when the line is its whole name ("ISS").
+// Anything else runs nothing on Enter: a request in words ("tell me about
+// the river"), a line of several words that is no known name ("12 rue de
+// rivoli", which the model reaches with the globe's tools), a walk ("how do
+// I share"), "Search … anyway". Its rows stay to be chosen, and the line
+// asks Jarvis. The bar's own field keeps the rule above, unchanged.
+
+/** The most words a line under an outside line may have to be looked up. */
+export const LINE_LOOKUP_WORDS = 4;
+
+/**
+ * Whether a line under an outside line may be sent to the outside place
+ * lookup (Photon) while it is typed or heard (the lead's rule of
+ * 2026-11-30): that line says "Ask Jarvis anything", so only a short line
+ * (at most LINE_LOOKUP_WORDS words) that is no question (isRealQuestion) and
+ * no command line (">") goes out; anything longer gets the bundled places
+ * only. The bar's own field keeps its rule (placeQuery alone).
+ * @param {string} text
+ */
+export function lineMayLookUp(text) {
+  const line = String(text || '').trim();
+  if (!line || line.startsWith('>')) return false;
+  if (line.split(/\s+/u).length > LINE_LOOKUP_WORDS) return false;
+  return !isRealQuestion(line);
+}
+
+/** A name as rule (c) compares it: folded, without end punctuation. */
+const asName = (name) =>
+  foldName(name)
+    .replace(/[\s.!?,;:]+$/u, '')
+    .replace(/\s+/g, ' ');
+
+/** The line's one place, typed alone or after a verb of going, or null. */
+function placeOfLine(parsed) {
+  const steps = parsed?.steps || [];
+  if (steps.length !== 1 || steps[0].kind !== 'place') return null;
+  return ['bare', 'go'].includes(parsed.placeFrom) ? steps[0].place : null;
+}
+
+/**
+ * Whether Enter under an outside line may run this row, which the bar's
+ * rule would run (rule (b) and (c) above).
+ * @param {object} item A row.
+ * @param {{items: Array<object>, text: string, parsed: object,
+ *   knownPlace?: (name: string) => boolean}} line `items`: the rows in the
+ *   order shown; `text`: the line after readLine.
+ */
+export function lineMayRunOnEnter(
+  item,
+  { items = [], text, parsed, knownPlace = () => false },
+) {
+  switch (item?.kind) {
+    case 'layer':
+    case 'plan':
+    case 'mic':
+    case 'count-show':
+    case 'open-draw':
+      return true;
+    case 'entity': {
+      const bare = (name) => asName(name).replace(/\s+/g, '');
+      return Boolean(bare(text)) && bare(item.label) === bare(text);
+    }
+    case 'place': {
+      if (item.explicit) return false;
+      if (item.coords && String(item.key).startsWith('coords:')) return true;
+      const name = asName(item.place);
+      const own = [text, placeOfLine(parsed)].filter(Boolean).map(asName);
+      if (!name || !own.includes(name)) return false;
+      const known = (value) => {
+        const bare = String(value)
+          .trim()
+          .replace(/[\s.!?,;:]+$/u, '');
+        return Boolean(bare) && knownPlace(bare);
+      };
+      const [head, ...qualifier] = String(item.place).split(',');
+      if (known(item.place) || (qualifier.length && known(head))) return true;
+      // The suggester's top answer, once it has answered for this line.
+      const top = items.find(
+        (row) => row.kind === 'place' && row.source === 'photon',
+      );
+      return top === item;
+    }
+    default:
+      return false;
+  }
+}
+
+/**
+ * The row Enter runs under an outside line before one is chosen, or -1: the
+ * bar's own default (`barDefault`, from enterDefault) when the line asks
+ * for that row outright, else none, and the line asks.
+ * @param {Array<object>} items The rows in the order shown.
+ * @param {number} barDefault
+ * @param {string} text The line after readLine.
+ * @param {object} parsed The line as parseOmnibar read it.
+ * @param {{knownPlace?: (name: string) => boolean}} [known]
+ */
+export function lineEnterDefault(
+  items,
+  barDefault,
+  text,
+  parsed,
+  { knownPlace } = {},
+) {
+  const item = items[barDefault];
+  if (!item) return -1;
+  return lineMayRunOnEnter(item, { items, text, parsed, knownPlace })
+    ? barDefault
     : -1;
 }

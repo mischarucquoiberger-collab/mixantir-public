@@ -13,6 +13,7 @@ import {
   readGeminiTokenRequest,
 } from './request.js';
 import { resolveOverpassUpstreams } from '../overpass/constants.js';
+import { jarvisEnabled } from '../jarvis/persona.js';
 
 const UPSTREAM_RESPONSE_BYTES = 32 * 1024;
 const MINT_FAILURE = 'Gemini voice could not connect. Try again.';
@@ -22,6 +23,8 @@ export function createGeminiTokenHandler({
   tools,
   // osm_query is offered only when an operator configured Overpass.
   overpassConfigured = () => resolveOverpassUpstreams().length > 0,
+  // While Jarvis is on, the live session carries his character (SPEC 26.5.8).
+  resolveJarvis = () => jarvisEnabled(process.env),
   fetchImpl = (...args) => fetch(...args),
   resolveApiKey = () => process.env.GEMINI_API_KEY,
   resolveModel = () =>
@@ -110,7 +113,7 @@ export function createGeminiTokenHandler({
         annotationGuidance,
         inputMode,
         tools,
-        { overpass: overpassConfigured() },
+        { overpass: overpassConfigured(), jarvis: resolveJarvis() },
       );
       const issuedAt = now();
       // REST uses bidiGenerateContentSetup. liveConnectConstraints is the SDK

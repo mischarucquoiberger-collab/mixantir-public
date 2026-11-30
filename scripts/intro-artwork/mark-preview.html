@@ -1,0 +1,63 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Mixantir mark: sizes</title>
+<style>
+  body { margin: 0; background: #1a1a1e; color: #ddd; font: 14px Helvetica, Arial, sans-serif; }
+  .row { display: flex; align-items: flex-end; gap: 16px; padding: 14px 16px; }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .sq { display: flex; align-items: center; justify-content: center; }
+  .sq img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .px { image-rendering: pixelated; }
+  h2 { font-size: 15px; font-weight: 600; margin: 10px 16px 0; color: #fff; }
+  .ctx { background: #0a0a0f; padding: 10px 14px; display: flex; align-items: center; gap: 14px; }
+  .title-logo { width: 52px; display: block; }
+  .cyan { filter: drop-shadow(0 0 12px rgba(0, 246, 255, 0.5)); }
+  .word { font: 600 18px Helvetica; letter-spacing: 8px; color: #e8f3f6; }
+</style></head>
+<body>
+<script>
+const sizes = [1024, 512, 128, 64, 32, 16];
+const add = (html) => document.body.insertAdjacentHTML('beforeend', html);
+for (const [bg, name] of [['#000000', 'true black #000000'], ['#0a0a0f', 'app background #0a0a0f']]) {
+  add(`<h2>brand/mark.svg in N x N px squares on ${name} (headless Chrome)</h2>`);
+  add(`<div class="row">${sizes.map((s) => `<div class="cell"><div class="sq" style="width:${s}px;height:${s}px;background:${bg}"><img src="/tree/brand/mark.svg"></div><span>${s}</span></div>`).join('')}</div>`);
+}
+add('<h2>Small sizes enlarged x8 (nearest neighbour): what the pixels really are</h2>');
+add(`<div class="row">${[32, 16].map((s) => `<div class="cell"><canvas data-s="${s}" width="${s * 8}" height="${s * 8}"></canvas><span>mark ${s} px on #000, x8</span></div>`).join('')}
+  <div class="cell"><img class="px" src="/tree/icons/icon-32.png" width="256" height="256"><span>public/icons/icon-32.png x8</span></div>
+  <div class="cell"><img class="px" src="/desk/icon.iconset/icon_16x16.png" width="128" height="128"><span>Mac icon 16 x8</span></div>
+  <div class="cell"><img class="px" src="/desk/icon.iconset/icon_16x16@2x.png" width="256" height="256"><span>Mac icon 32 x8</span></div></div>`);
+add('<h2>Mac app icon (desktop/build/icon.iconset, made by desktop/scripts/make-icon.mjs) and PWA icons</h2>');
+add(`<div class="row" style="background:#3a3a40">
+  <div class="cell"><img src="/desk/icon.iconset/icon_256x256@2x.png" width="512" height="512"><span>Mac icon 512</span></div>
+  <div class="cell"><img src="/desk/icon.iconset/icon_32x32@2x.png" width="64" height="64"><span>Mac icon 64</span></div>
+  <div class="cell"><img src="/desk/icon.iconset/icon_16x16@2x.png" width="32" height="32"><span>Mac 32</span></div>
+  <div class="cell"><img src="/tree/icons/icon-192.png" width="192" height="192"><span>PWA 192</span></div>
+  <div class="cell"><img src="/tree/icons/icon-512-maskable.png" width="192" height="192" style="border-radius:50%"><span>maskable, circle crop</span></div>
+</div>`);
+add('<h2>The logo (256 px square on #0a0a0f), and in the title bar at 52 px</h2>');
+add(`<div class="row">
+  <div class="cell"><div class="sq" style="width:256px;height:256px;background:#0a0a0f"><img src="/tree/logo.svg"></div><span>logo.svg</span></div>
+  <div class="cell"><div class="ctx"><img class="title-logo" src="/tree/logo.svg"><span class="word">MIXANTIR</span></div><span>title bar, 52 px, no filter</span></div>
+  <div class="cell"><div class="ctx"><img class="title-logo cyan" src="/tree/logo.svg"><span class="word">MIXANTIR</span></div><span>with today's cyan drop-shadow (foundation.css)</span></div>
+</div>`);
+// enlarged small renders: draw the svg into a small canvas, then scale up without smoothing
+const jobs = [...document.querySelectorAll('canvas[data-s]')].map((c) => new Promise((ok) => {
+  const s = Number(c.dataset.s); const img = new Image();
+  img.onload = () => {
+    const small = document.createElement('canvas'); small.width = s; small.height = s;
+    const g = small.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, s, s);
+    const h = s * 520 / 775; g.drawImage(img, 0, (s - h) / 2, s, h);
+    const G = c.getContext('2d'); G.imageSmoothingEnabled = false; G.drawImage(small, 0, 0, s * 8, s * 8);
+    window.__px = window.__px || {};
+    window.__px[s] = Array.from(g.getImageData(0, 0, s, s).data);   // RGBA of the s x s render on black
+    ok();
+  };
+  img.src = '/tree/brand/mark.svg';
+}));
+Promise.all([...jobs, ...[...document.images].map((i) => i.decode().catch(() => {}))]).then(() => {
+  window.__size = [document.documentElement.scrollWidth, document.documentElement.scrollHeight];
+  window.__result = { size: window.__size, px: window.__px };
+  requestAnimationFrame(() => { window.__ready = true; });
+});
+</script>
+</body></html>

@@ -4,6 +4,11 @@ import { assertSameNode } from '../testSupport/domAssert.mjs';
 import { createStateChannel } from '../app/stateChannel.js';
 import { setLocale } from '../i18n/index.js';
 import { installVueDom } from '../testSupport/vueDom.mjs';
+import { setStoriesEnabledForTests } from '../stories/enabled.js';
+
+// Stories is switched off in the app (src/stories/enabled.js); these tests
+// cover its welcome card and scene buttons with the switch on.
+setStoriesEnabledForTests(true);
 
 // Vue binds the document when it loads, so it loads after the DOM.
 let createApp;

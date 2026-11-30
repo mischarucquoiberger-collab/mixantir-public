@@ -5,6 +5,7 @@ import {
   emptyTextUsage,
   addTextUsage,
   boundedToolResult,
+  keyCheckedFetch,
 } from './textProtocol.js';
 import { t } from '../i18n/index.js';
 import {
@@ -37,13 +38,24 @@ export function createTextChat({
   emit,
   runAction,
   signal,
-  fetchImpl = (...args) => fetch(...args),
+  fetchImpl: injectedFetch,
   chatEndpoint,
   radioLayer = null,
   dataManager = null,
   timeoutMs = 90000,
 }) {
   const protocol = textProtocols[provider];
+  // The app's own chat asks the page's voice key status first, so a keyless
+  // server is not sent a request it refuses. An injected fetch or another
+  // endpoint is used exactly as given.
+  const fetchImpl =
+    injectedFetch === undefined && !chatEndpoint
+      ? keyCheckedFetch(
+          provider,
+          (...args) => fetch(...args),
+          'Add an API key in Provider Settings',
+        )
+      : (injectedFetch ?? ((...args) => fetch(...args)));
   const sessionUsage = emptyTextUsage();
   let active = false;
   let turn = null;
@@ -133,13 +145,23 @@ export function createTextChat({
     };
     turnUsage = usage;
     // A failed turn ends only itself: history, subscriptions and the session
-    // stay, so the next message continues the same conversation.
-    const fail = (detail) => {
+    // stay, so the next message continues the same conversation. A missing
+    // server key is marked, so the tray reads it as a key note, not a fault;
+    // the day's ceiling is marked (limit "day"), so Jarvis can say that the
+    // day's questions are used up rather than that he is busy.
+    const fail = (detail, { missingKey = false, limit = null } = {}) => {
       if (!active || turn !== owner || signal?.aborted) return;
       if (partial?.owner === owner) partial.keep();
       turn = null;
       owner.abort();
-      emit({ type: 'state', state: 'error', detail, usage: { ...usage } });
+      emit({
+        type: 'state',
+        state: 'error',
+        detail,
+        usage: { ...usage },
+        ...(missingKey && { missingKey: true }),
+        ...(limit === 'day' && { limit }),
+      });
     };
     // Each upstream request and each map action gets its own deadline, so a
     // long multi-step turn is not cut off by the time its actions took.
@@ -260,6 +282,9 @@ export function createTextChat({
           throw Object.assign(new Error('Request failed'), {
             status: response.status,
             code: typeof data?.code === 'string' ? data.code : undefined,
+            // Only the day's ceiling says this (the app's chat routes, and
+            // his own server alike): waiting a moment does not help.
+            limit: data?.limit === 'day' ? 'day' : undefined,
             retryAfter: Number(response.headers?.get?.('retry-after')) || 0,
           });
         if (!current()) return;
@@ -441,23 +466,29 @@ export function createTextChat({
                   ? t(
                       'The provider account is out of credit. Check its billing, or choose another AI Provider in Settings.',
                     )
-                  : error?.code === 'RATE_LIMITED' || error?.status === 429
-                    ? t('Too many chat requests. Try again in {seconds} s.', {
-                        seconds: Math.min(error.retryAfter || 60, 3600),
-                      })
-                    : error?.status === 504 || owner.signal.aborted
-                      ? t('Connection timed out. Try again.')
-                      : error?.incomplete
-                        ? t('Reply interrupted. You can try again.')
-                        : error?.tooManySteps
-                          ? applied
-                            ? t(
-                                'That request needed too many steps. Changes already made to the map stay in place.',
-                              )
-                            : t(
-                                'That request needed too many steps. Try a simpler request.',
-                              )
-                          : t('Could not connect. Try again.'),
+                  : error?.limit === 'day'
+                    ? t("Today's questions are used up. Ask me again tomorrow.")
+                    : error?.code === 'RATE_LIMITED' || error?.status === 429
+                      ? t('Too many chat requests. Try again in {seconds} s.', {
+                          seconds: Math.min(error.retryAfter || 60, 3600),
+                        })
+                      : error?.status === 504 || owner.signal.aborted
+                        ? t('Connection timed out. Try again.')
+                        : error?.incomplete
+                          ? t('Reply interrupted. You can try again.')
+                          : error?.tooManySteps
+                            ? applied
+                              ? t(
+                                  'That request needed too many steps. Changes already made to the map stay in place.',
+                                )
+                              : t(
+                                  'That request needed too many steps. Try a simpler request.',
+                                )
+                            : t('Could not connect. Try again.'),
+        {
+          missingKey: error?.code === 'API_KEY_MISSING',
+          limit: error?.limit,
+        },
       );
     } finally {
       recordUsage(null);

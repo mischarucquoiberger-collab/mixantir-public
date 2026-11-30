@@ -104,7 +104,7 @@ onBeforeUnmount(() => observer?.disconnect());
             <use href="#gevLogo" />
           </svg>
         </UiButton>
-        <span class="h-word" translate="no">GOD'S EYE <b>VIEW</b></span>
+        <span class="h-word" translate="no">MIXANTIR</span>
       </div>
       <nav ref="trail" class="h-tag s-trail" :aria-label="t('Breadcrumb')">
         <template v-if="screen === 'explore'">
@@ -163,7 +163,7 @@ onBeforeUnmount(() => observer?.disconnect());
         >
           <path d="M19 12H5M11 6l-6 6 6 6" />
         </svg>
-        <span>{{ t('Back to GEV') }}</span>
+        <span>{{ t('Back to Mixantir') }}</span>
       </UiButton>
       <UiButton
         v-else
@@ -180,7 +180,7 @@ onBeforeUnmount(() => observer?.disconnect());
         >
           <path d="M19 12H5M11 6l-6 6 6 6" />
         </svg>
-        <span>{{ t('GEV Stories') }}</span>
+        <span>{{ t('Mixantir Stories') }}</span>
       </UiButton>
     </div>
   </header>

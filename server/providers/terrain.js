@@ -81,12 +81,15 @@ export function terrainHeightsProxy(options = {}) {
   /** Refuse to load a cache file larger than this (mirrors rocketLaunchesProxy). */
   const CACHE_MAX_DISK_BYTES = cacheMaxDiskBytes;
   /**
-   * Requests/min/client. Terrain is keyless and free, so this guards the point
-   * cache and the upstream community service rather than a bill. Sized from
-   * measurement: across a full `npm run test:track` run — the heaviest
-   * exercise this app has — the route served 10 requests, peaking at 8/min.
-   * 90/min is an order of magnitude above that, and the band `/api/overpass`
-   * and `/api/military-installations` already use.
+   * Requests/min/client that need the upstream. Terrain is keyless and free,
+   * so this guards the point cache and the upstream community service rather
+   * than a bill. Only a request with at least one point the cache cannot
+   * answer is counted; an answer served wholly from the cache spends nothing,
+   * and a refused request is still answered from the cache when it has every
+   * point. One camera enable sends about 155 requests for a 7,350-camera
+   * catalog; before the count moved behind the cache the limiter refused every
+   * one after the 90th, so the tail of the list was never fetched. 90/min is
+   * the band `/api/overpass` and `/api/military-installations` already use.
    */
   const RATE_PER_MIN = 90;
   const allow = makeRateLimiter({
@@ -289,14 +292,6 @@ export function terrainHeightsProxy(options = {}) {
         res.end(JSON.stringify(bodyObj));
       };
       try {
-        if (!allow(clientKey(req))) {
-          res.writeHead(429, {
-            'Content-Type': 'application/json',
-            'Retry-After': '10',
-          });
-          res.end(JSON.stringify({ error: 'Rate limit exceeded' }));
-          return;
-        }
         const parsedUrl = new URL(req.url || '', 'http://internal');
         const rawPoints = parsedUrl.searchParams.get('points');
         const points = parseTerrainPoints(rawPoints);
@@ -315,12 +310,41 @@ export function terrainHeightsProxy(options = {}) {
         }
 
         await loadDiskOnce();
+        // The client's quota is spent only when the resolver really goes
+        // upstream: an answer served wholly from the cache never gets here.
+        let refused = false;
         const outcome = await resolveTerrainHeightRequest({
           points,
           cache: mem,
-          fetchMissing: fetchMissingSingleFlight,
+          fetchMissing: (missing) => {
+            if (!allow(clientKey(req))) {
+              refused = true;
+              const error = new Error('Rate limit exceeded');
+              error.coolingDown = true; // nothing is logged for it, as for the upstream pause
+              throw error;
+            }
+            return fetchMissingSingleFlight(missing);
+          },
           ttlMs: TTL_MS,
         });
+        // Refused, and the cache lacks a point: 429 with the heights it has.
+        // Refused, but every point was cached (some past their 30 days): the
+        // 200 below is sent as before.
+        if (refused && outcome.status !== 200) {
+          res.writeHead(429, {
+            'Content-Type': 'application/json',
+            'Retry-After': '10',
+          });
+          res.end(
+            JSON.stringify({
+              error: 'Rate limit exceeded',
+              ...(outcome.body?.partial
+                ? { partial: outcome.body.partial }
+                : {}),
+            }),
+          );
+          return;
+        }
         if (outcome.cacheChanged) {
           evictOverflow();
           diskDirty = true;

@@ -30,6 +30,7 @@ import { LocationNavigation } from './locationNavigation.js';
 import { bindCameraOrientationControls } from './cameraOrientationControls.js';
 import { createMapSourceControls } from './mapSource.js';
 import { STYLES } from './effects.js';
+import { startStyleFor } from '../startState.js';
 import { isHudLayout, isLegacySonarHudLayout } from '../hudLayouts.js';
 import {
   getCyberSonarControlState,
@@ -40,6 +41,12 @@ import { toDegrees, toRadians } from '../geo/index.js';
 // A viewer with no renderer bound gets its ports (camera, effects, globe)
 // once its owner has loaded the package's `./render/cesium/unbound` export.
 import { cameraOf, canvasOf, findCamera } from '../render/rendererOf.js';
+// FOLLOW THE SUN's memory guard reads the globe's photoreal tileset as the
+// renderer's plugin hands it to QA scripts (render/applicationHooks.js).
+import { rendererOf } from '../render/rendererOf.js';
+import { applicationHooksOf } from '../render/applicationHooks.js';
+// FOLLOW THE SUN waits for Google's 3D ground through the globe port.
+import { findGlobe } from '../render/rendererOf.js';
 
 import { aircraftTrackingTarget } from '../cockpitTracking.js';
 
@@ -64,6 +71,14 @@ import { applicationPinia, createUiRuntime } from './vueRuntime.js';
 import { useContextStore } from './stores/context.js';
 import { useSpaceMissionsStore } from './stores/spaceMissions.js';
 import { SpaceMissionsControls } from './spaceMissionsControls.js';
+import { useCameraWallStore } from './stores/cameraWall.js';
+import { useCctvStore } from './stores/cctv.js';
+import {
+  CAMERA_WALL_ENABLED,
+  CameraWallControls,
+} from './cameraWallControls.js';
+import { CAMERA_PATROL_ENABLED, createCameraPatrol } from './cameraPatrol.js';
+import { tileTreeSizeOf } from './cameraPatrol.js';
 import { useMissionReplayStore } from './stores/missionReplay.js';
 import { useStreetLevelPhotoStore } from './stores/streetLevelPhoto.js';
 import { useCelestialRingStore } from './stores/celestialRing.js';
@@ -698,6 +713,7 @@ export class StyleManager extends ShellFacade {
     this._initWildlifeSightingCard();
     this._initGlobalContextPanel();
     this._initSpaceMissionsPanel();
+    this._initCameraWall();
     this._initLocationBar();
     this._initMobileShell();
     this._initShareButton();
@@ -706,6 +722,7 @@ export class StyleManager extends ShellFacade {
     this._initHUDToggle();
     this._initModels3dToggle();
     this._applyGlobalPostDefaults();
+    this._applyStartStyle();
     this._initOrbit();
     this._initRecordingOverlay();
     this._startAnimationLoop();
@@ -730,6 +747,22 @@ export class StyleManager extends ShellFacade {
     // re-arms its own ticker if the batch is still running.
     this._feedback.observeVisibility();
     this._layerBindings.observeCamera();
+  }
+
+  /**
+   * Every start opens in the start style (startState.js: CRT, the owner's
+   * choice of 2026-11-30), with its preset, HUD colours and data-gev-style,
+   * as a click on its button would. A share link that names a style opens
+   * that one instead; the person can change it at any time.
+   */
+  _applyStartStyle() {
+    const style = startStyleFor(this._initialShareState, this.activeStyle);
+    if (!style) return;
+    this.setStyle(style, {
+      applyPreset: true,
+      revealParameters: false,
+      restore: true,
+    });
   }
 
   // Compatibility reads for existing controls, scene snapshots and Cockpit.
@@ -1295,6 +1328,99 @@ export class StyleManager extends ShellFacade {
         syncViewport: () => this._syncCctvPanelViewport(),
       },
     });
+  }
+
+  /**
+   * Wire the LIVE camera wall and FOLLOW THE SUN to the camera layer. Each
+   * owner has its own kill switch (CAMERA_WALL_ENABLED, CAMERA_PATROL_ENABLED);
+   * with a switch off, or no camera layer, its store stays unconnected and
+   * its views render nothing.
+   */
+  _initCameraWall() {
+    const { cctvLayer } = this.services;
+    const store = useCameraWallStore(applicationPinia());
+    this._cameraPatrolHandoffOff?.();
+    this._cameraPatrolHandoffOff = null;
+    this._cameraPatrol?.destroy();
+    this._cameraWallControls?.destroy();
+    this._cameraPatrol = this._cameraWallControls = null;
+    store.connect(null);
+    store.connectPatrol(null);
+    store.publish(null);
+    store.publishPatrol(null);
+    if (!cctvLayer) return;
+    // The wall and the patrol share one Cameras switch-on. FOLLOW THE SUN can
+    // be pressed while the wall's own switch-on is still loading, and a
+    // second setEnabled would supersede it: the app showed LOAD CANCELLED and
+    // started the layer again. A request made while one runs joins it.
+    let enabling = null;
+    const actions = {
+      isLayerEnabled: () => Boolean(this._dataManager?.isEnabled('cctv')),
+      enableLayer: () => {
+        enabling ??= Promise.resolve(
+          this._dataManager?.setEnabled('cctv', true, { origin: 'user' }),
+        ).finally(() => {
+          enabling = null;
+        });
+        return enabling;
+      },
+      runExplicitFocus: (...args) => this._runExplicitCctvFocus(...args),
+      showToast: (message) => this._showToast(message),
+      // FOLLOW THE SUN's memory guard (src/ui/cameraPatrol.js): the tile
+      // objects of the globe's photoreal tileset, shown or hidden, as the
+      // renderer hands it to QA scripts (cesiumPhotorealOf in
+      // src/render/cesium/globe.js); null without one (the keyless globe).
+      readTileTreeSize: () =>
+        tileTreeSizeOf(
+          applicationHooksOf(rendererOf(this.viewer)).qaHandles?.tileset,
+        ),
+      // FOLLOW THE SUN waits for Google's 3D ground (src/ui/cameraPatrol.js):
+      // true once the 3D tiles in view have loaded, false while they load,
+      // null when the globe shows none (the globe itself is shown: the
+      // keyless globe, or a map style without them), as the camera layer
+      // reads the globe port (projectionTilesReady in
+      // src/layers/cctv/rendering.js).
+      readGroundSettled: () => {
+        const globe = findGlobe(this.viewer);
+        if (!globe || globe.isGlobeVisible?.() !== false) return null;
+        const settled = globe.isSettled?.('tiles');
+        return typeof settled === 'boolean' ? settled : null;
+      },
+    };
+    if (CAMERA_WALL_ENABLED)
+      this._cameraWallControls = new CameraWallControls({
+        store,
+        layer: cctvLayer,
+        documentRef: document,
+        actions,
+      });
+    if (CAMERA_WALL_ENABLED && CAMERA_PATROL_ENABLED) {
+      const cctv = useCctvStore(applicationPinia());
+      this._cameraPatrol = createCameraPatrol({
+        layer: cctvLayer,
+        canvas: canvasOf(this.viewer) ?? null,
+        documentRef: document,
+        readPanel: () => ({
+          cameraId: cctv.frame?.cameraId ?? '',
+          hasFrame: Boolean(cctv.frame?.hasFrame),
+          loading: Boolean(cctv.frame?.loading),
+          feedState: cctv.feed?.state ?? '',
+        }),
+        publish: (state) => store.publishPatrol(state),
+        actions,
+      });
+      store.connectPatrol({
+        start: () => this._cameraPatrol.start(),
+        stop: () => this._cameraPatrol.stop('user'),
+      });
+      // Every explicit navigation (a search result, Reset view, the compass,
+      // a voice command, a tracking or Cockpit takeover) stamps a camera
+      // handoff; the patrol gives way to all but its own stops.
+      this._cameraPatrolHandoffOff =
+        this.subscribeCameraHandoff?.(() =>
+          this._cameraPatrol?.yieldToNavigation(),
+        ) ?? null;
+    }
   }
 
   /**
@@ -1972,6 +2098,13 @@ export class StyleManager extends ShellFacade {
     this._cameraOrientationControls?.destroy();
     this._releaseGlobeActions();
     this._cctvControls?.destroy();
+    this._cameraPatrolHandoffOff?.();
+    this._cameraPatrolHandoffOff = null;
+    this._cameraPatrol?.destroy();
+    this._cameraWallControls?.destroy();
+    this._cameraPatrol = this._cameraWallControls = null;
+    useCameraWallStore(applicationPinia()).connectPatrol(null);
+    useCameraWallStore(applicationPinia()).connect(null);
     this.services?.streetLevelLayer?.attachNavigation?.(null);
     this._streetLevelControls?.destroy();
     this._radioControls?.destroy();

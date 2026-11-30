@@ -52,6 +52,24 @@ export function loadDefaultRenderer() {
 }
 
 /**
+ * True when nothing was configured for the photoreal base (no Google Maps
+ * key, no Cesium ion token) and the server's token source has asked and was
+ * offered no tokens: a keyless setup, not a failed load. A host's own token
+ * source without `offered` keeps the failure path.
+ */
+export function isKeylessPhotorealSetup({
+  googleApiKey,
+  cesiumToken,
+  googleTokens,
+} = {}) {
+  return (
+    !String(googleApiKey || '').trim() &&
+    !String(cesiumToken || '').trim() &&
+    googleTokens?.offered === false
+  );
+}
+
+/**
  * Construct the application globe using the caller's local configuration.
  * `renderer` is the `RendererPlugin` that draws it, or a promise of one
  * (default: Cesium, `loadDefaultRenderer`). The
@@ -203,7 +221,11 @@ export async function createApplicationScene({
     renderer.globe.setGlobeVisible(false);
     console.info(`[Init] Google 3D Tiles loaded via ${photoreal.route}.`);
   } else {
-    if (photoreal.errors.length) {
+    if (isKeylessPhotorealSetup({ googleApiKey, cesiumToken, googleTokens })) {
+      console.info(
+        '[Init] No Google Maps key or Cesium ion token set; using the keyless globe.',
+      );
+    } else if (photoreal.errors.length) {
       const tileError = photoreal.errors.at(-1);
       console.warn(
         '[Init] Google 3D Tiles unavailable, using the keyless globe:',

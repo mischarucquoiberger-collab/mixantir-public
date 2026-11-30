@@ -1,0 +1,324 @@
+/*
+ * The opening (src/intro). Self-contained: no app variables, no imports,
+ * no url() (image addresses are set from script with the host's asset
+ * base). flags.js sets the root's critical styles inline, so the first
+ * paint does not wait for this file.
+ *
+ * The frame is a box with the video's shape (1276:720) that covers the
+ * window, centred; every layer sits in it in frame coordinates (as
+ * percentages), so the lettering stays where the video put it at every
+ * window shape.
+ */
+
+/* The reveal's hole: its radius moves with a Web Animation of this
+   registered property (the browser interpolates it; no script per frame).
+   The light that covers the window before it is scaled by transform. */
+@property --mx-h {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+#mx-intro {
+  /* hosts/page.js reads this: without it this file did not arrive, and the
+     opening gives way to the page rather than draw unplaced layers. */
+  --mx-css: 1;
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  margin: 0;
+  overflow: hidden;
+  background: #000;
+  contain: strict;
+  container-type: size;
+  isolation: isolate;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* From the reveal or a plain fade on, every press goes to the app. */
+#mx-intro.mx-passive,
+#mx-intro.mx-passive * {
+  pointer-events: none !important;
+}
+
+/* At least 640 of the frame's 1276 pixels stay in a narrow window (true
+   black above and below), so the name is never cut off (SPEC 11.1 point 8). */
+#mx-intro .mx-frame {
+  position: absolute;
+  left: calc(50% - max(50vw, min(50vh * 1276 / 720, 50vw * 1276 / 640)));
+  top: calc(50% - max(50vw * 720 / 1276, min(50vh, 50vw * 720 / 640)));
+  width: max(100vw, min(100vh * 1276 / 720, 100vw * 1276 / 640));
+  height: max(100vw * 720 / 1276, min(100vh, 100vw * 720 / 640));
+  left: calc(50% - max(50cqw, min(50cqh * 1276 / 720, 50cqw * 1276 / 640)));
+  top: calc(50% - max(50cqw * 720 / 1276, min(50cqh, 50cqw * 720 / 640)));
+  width: max(100cqw, min(100cqh * 1276 / 720, 100cqw * 1276 / 640));
+  height: max(100cqw * 720 / 1276, min(100cqh, 100cqw * 720 / 640));
+  isolation: isolate;
+}
+
+/* The layers' box: the frame's own size in frame pixels (set from script
+   with the look table's frame), right after the frame (so above the video),
+   moved and scaled from its top left corner onto the frame's place in the
+   window by stage.js. */
+#mx-intro .mx-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+/* The red light at the window's left and right edges (stage.js, look.json
+   sides): the full height of the window, reaching inwards from its edge,
+   which its scale grows from. Added light, never in the way of a press. */
+#mx-intro .mx-side {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  mix-blend-mode: plus-lighter;
+  will-change: opacity, transform;
+}
+
+#mx-intro .mx-side-left {
+  left: 0;
+  transform-origin: 0 50%;
+}
+
+#mx-intro .mx-side-right {
+  right: 0;
+  transform-origin: 100% 50%;
+}
+
+#mx-intro .mx-side-glow,
+#mx-intro .mx-side-kick {
+  position: absolute;
+  inset: 0;
+}
+
+/* The flare on the kick, added onto the side's own glow. */
+#mx-intro .mx-side-kick {
+  mix-blend-mode: plus-lighter;
+  will-change: opacity;
+}
+
+/* Transparent until its first frame: frame 0 lies under it as a picture. */
+#mx-intro .mx-video,
+#mx-intro .mx-poster {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: transparent;
+  display: block;
+}
+
+#mx-intro .mx-layer {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  will-change: opacity, transform;
+  mask-repeat: no-repeat;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+}
+
+#mx-intro .mx-layer.mx-tile {
+  inset: 0;
+  background-repeat: repeat;
+  transform: none;
+}
+
+#mx-intro .mx-layer.mx-wordmark {
+  overflow: visible;
+}
+
+#mx-intro .mx-breath {
+  position: absolute;
+  inset: 0;
+  will-change: opacity;
+}
+
+#mx-intro .mx-layer img,
+#mx-intro .mx-layer svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  -webkit-user-drag: none;
+}
+
+#mx-intro .mx-drift {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 200%;
+  height: 100%;
+  display: flex;
+  will-change: transform;
+}
+
+#mx-intro .mx-drift img {
+  flex: none;
+  width: 50%;
+  height: 100%;
+}
+
+#mx-intro .mx-glint {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+  mix-blend-mode: plus-lighter;
+}
+
+#mx-intro .mx-glint-spot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 24%;
+  height: 100%;
+  opacity: 0;
+  background: radial-gradient(
+    50% 50% at 50% 50%,
+    rgba(255, 246, 232, 0.95) 0%,
+    rgba(255, 190, 150, 0.45) 35%,
+    rgba(255, 60, 30, 0) 100%
+  );
+  will-change: transform, opacity;
+}
+
+/* The song seen in the light (SPEC 12.2, 12.3; stage.js). The box of
+   added light swells on the kick through its inner element, which has no
+   style of its own until then (its layers blend into the box as before). */
+#mx-intro .mx-swell {
+  position: absolute;
+  inset: 0;
+}
+
+/* The letters' lights: added light behind the sharp letters, dark until
+   the song drives them; their box carries the progress factor. */
+#mx-intro .mx-voices {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: plus-lighter;
+  will-change: opacity;
+}
+
+#mx-intro .mx-voice-letter {
+  position: absolute;
+  pointer-events: none;
+  mix-blend-mode: plus-lighter;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+#mx-intro .mx-voice {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: plus-lighter;
+  will-change: opacity;
+}
+
+#mx-intro .mx-voice svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* The kick light (SPEC 12.10 point 8): a light layer's picture once more
+   inside it, added light that flares with the kick; its gate carries the
+   progress factor. */
+#mx-intro .mx-kick-gate {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: plus-lighter;
+  will-change: opacity;
+}
+
+#mx-intro .mx-layer img.mx-kick {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  mix-blend-mode: plus-lighter;
+  will-change: opacity;
+}
+
+/* A spark that runs out along a wing of the streak, inside the wing. */
+#mx-intro .mx-spark-gate {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: plus-lighter;
+  will-change: opacity;
+}
+
+#mx-intro .mx-spark {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: plus-lighter;
+  will-change: transform, opacity;
+}
+
+#mx-intro .mx-veil-rim,
+#mx-intro .mx-veil-core {
+  position: absolute;
+  pointer-events: none;
+  transform: scale(0.0001);
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+#mx-intro .mx-veil {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: #fff;
+  pointer-events: none;
+  will-change: opacity;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+}
+
+/* The old loading screen is never seen while the opening is shown (SPEC
+   11.4 point 27), and never with display: none (point 44: the title bar's
+   logo takes its gradients from the copy inside it). The rule holds while
+   the root is there and not yet letting go: from the reveal or a plain
+   fade on, the old loader is what it would be without an opening (hidden
+   by the app by then, or, at a limit or a failure, showing its status or
+   error under the fade, never popping back after it). No transition of
+   its own while the root is there, so it is there at once. If the
+   failsafe removes the opening, it is back. It is hidden by opacity, not
+   by visibility: the app reads the old loader's visibility to know that
+   its start cover is gone (a shared view's notice waits for that), and
+   while the root is shown the start is still covered (SPEC 13.1 point
+   11e). */
+html:has(> #mx-intro) #loading-screen {
+  transition: none;
+}
+html:has(> #mx-intro:not(.mx-passive)) #loading-screen {
+  opacity: 0;
+}
+
+/* The first-run card comes after the reveal, not under it (SPEC 11.9
+   point 51): out of sight and out of reach while the root is there;
+   hosts/appReveal.js fades it in when the root goes. */
+html:is(
+    [data-mx-intro='full'],
+    [data-mx-intro='loading'],
+    [data-mx-intro='shell']
+  ):has(> #mx-intro)
+  [data-gev-view='welcome']
+  > * {
+  visibility: hidden !important;
+}

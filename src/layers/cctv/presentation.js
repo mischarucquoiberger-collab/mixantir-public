@@ -1,7 +1,12 @@
 import { CCTV_AMBIENT_CARD_MAX } from '../../data/cctvLod.js';
 import { isolate, msg, t } from '../../i18n/index.js';
-import { ACTIVE_FRAME_REFRESH_MS, IDLE_FRAME_REFRESH_MS } from './policy.js';
+import {
+  ACTIVE_FRAME_REFRESH_MS,
+  IDLE_FRAME_REFRESH_MS,
+  STILL_ROW_KEEP_MS,
+} from './policy.js';
 import { headingHudToken, isHeadingEstimated } from './headingConfidence.js';
+import { STILL_SOURCE_KINDS } from './health.js';
 import {
   specSummary,
   specFovCapabilityToken,
@@ -61,6 +66,61 @@ export function summaryViewBandLabel(band) {
   }
 }
 
+/**
+ * Whether the panel reads the layer as on (uiState `enabled`): a LIVE ONLY
+ * reload keeps the layer on while the new list loads.
+ */
+export function uiEnabled(layerState) {
+  return (
+    layerState._enabled === true || layerState._catalogReload?.enabled === true
+  );
+}
+
+function finiteOrNull(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function isTime(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+/** The active camera asks for a due picture this long after it is due. */
+export const EARLY_FRAME_SLACK_MS = 1500;
+/** ...and never sooner than this after the last answer. */
+export const EARLY_FRAME_MIN_GAP_MS = 2000;
+/** One picture read twice moves by a few ms; a new picture moves far more. */
+const SAME_PICTURE_MS = 5000;
+
+/**
+ * The active camera's early request (design task 5), pure: once the next
+ * picture is due (contract C3) plus EARLY_FRAME_SLACK_MS, and no sooner than
+ * EARLY_FRAME_MIN_GAP_MS after the page's own last request (its last normal
+ * tick or early request; the server's `frameAt` stands still while it answers
+ * from its held picture, breaker should-fix 9) or the server's last fetch,
+ * when that comes before the page's next normal request; once per picture.
+ * @param {{key: number, at: number}|null} early The one already made, if any.
+ * @param {object|null} row The still's health row (pictureAt, nextDueAt,
+ *   frameAt).
+ * @param {number} now
+ * @param {number} cadenceMs The normal interval (the upper bound).
+ * @returns {{key: number, at: number}|null} `at` anchors the frame URL.
+ */
+export function nextEarlyFrame(early, row, now, cadenceMs) {
+  if (!row || !isTime(row.nextDueAt)) return early;
+  const key = isTime(row.pictureAt) ? row.pictureAt : row.nextDueAt;
+  if (early && Math.abs(early.key - key) < SAME_PICTURE_MS) return early;
+  // The frame URL's ticks are anchored at the last early request (source.js).
+  const anchor = early?.at ?? 0;
+  const askedAt = anchor + Math.floor((now - anchor) / cadenceMs) * cadenceMs;
+  const at = Math.max(
+    row.nextDueAt + EARLY_FRAME_SLACK_MS,
+    askedAt + EARLY_FRAME_MIN_GAP_MS,
+    isTime(row.frameAt) ? row.frameAt + EARLY_FRAME_MIN_GAP_MS : 0,
+  );
+  if (at >= askedAt + cadenceMs || now < at) return early;
+  return { key, at };
+}
+
 export function createPresentation({
   state: layerState,
   services,
@@ -77,13 +137,23 @@ export function createPresentation({
   function buildSummaryText() {
     const active = parts.selection.getActiveRecord();
     if (!active) {
-      return layerState._records.length
-        ? t(
-            '{count} CAMERAS STANDING BY · NO CAMERA SELECTED · CLICK A CAMERA TO ACTIVATE',
-            {
-              count: layerState._records.length,
-            },
-          )
+      if (layerState._records.length)
+        return t(
+          '{count} CAMERAS STANDING BY · NO CAMERA SELECTED · CLICK A CAMERA TO ACTIVATE',
+          {
+            count: layerState._records.length,
+          },
+        );
+      // An empty live list the server has not finished checking (live.ready
+      // false, SPEC 22.14): the same words as the panel's note and meta line.
+      if (
+        layerState._liveOnly !== false &&
+        layerState._liveCensus?.ready === false
+      )
+        return t('CHECKING WHICH CAMERAS ARE ON AIR');
+      // An empty live list: the same words as its note and the meta line.
+      return layerState._packNotes?.some((note) => note?.kind === 'no-live')
+        ? t('NO LIVE CAMERA ON AIR')
         : t('No cameras available in catalog.');
     }
 
@@ -94,7 +164,10 @@ export function createPresentation({
     const overlapCount = parts.geometry.coverageNeighborCount(active);
     const viewKey = parts.model.currentViewContext();
     const viewBand = viewKey.split(':')[0] || 'global';
-    const health = layerState._healthById.get(active.camera.id) || null;
+    const health = wordedHealth(
+      active.camera,
+      layerState._healthById.get(active.camera.id) || null,
+    );
     const calBadge = parts.calibration.deriveCalBadge(active.camera);
 
     // Each part is isolated: in right-to-left text a code keeps its own value
@@ -129,8 +202,15 @@ export function createPresentation({
       layerState._coverageMode === 'viewshed' ? t('VIEWSHED') : null,
       t('CAL {value}', { value: summaryCalLabel(calBadge) }),
       t('SRC {value}', {
+        // SPEC 22.9: a health row of kind live (the MJPEG relay's) names the
+        // feed type, not LIVE, while the camera's own picture is not moving.
         value: summarySourceLabel(
-          health?.sourceKind || active.camera.feedType || 'image',
+          (health?.sourceKind === 'live' &&
+          active.projection?.liveState !== 'playing'
+            ? ''
+            : health?.sourceKind) ||
+            active.camera.feedType ||
+            'image',
         ),
       }),
       t('{value} CONTEXT', { value: summaryViewBandLabel(viewBand) }),
@@ -144,6 +224,176 @@ export function createPresentation({
       .filter(Boolean)
       .map(isolate)
       .join(' · ');
+  }
+
+  /**
+   * The four `source*` fields of a camera: the health row's word when there is
+   * one, else what the catalog knows. Shared by getPublicCameraState and
+   * activeFeed so the two cannot differ.
+   * @param {Object} camera - Camera object.
+   * @param {Object|null} row - The camera's health entry.
+   */
+  function sourceFields(camera, row) {
+    const health = wordedHealth(camera, row);
+    return {
+      sourceKind: camera.sourceKind?.startsWith('quebec-')
+        ? camera.sourceKind
+        : health?.sourceKind ||
+          camera.sourceKind ||
+          (camera.feedConfigured ? 'configured' : 'seed'),
+      sourceStatus: health?.status || 'unknown',
+      sourceMessage: health?.message || '',
+      sourceLabel: health?.label || camera.provider || '',
+    };
+  }
+
+  /**
+   * What the still on show is (D1, D20): read from the still's own health
+   * row, or, while stills stand in for a failed stream and a stream attempt
+   * has overwritten the row, from the last still row for STILL_ROW_KEEP_MS.
+   * Plus the live-video state of the runtime. A missing value is "not known".
+   * @param {Object} record - Camera record.
+   * @param {Object|null} health - The camera's health entry.
+   */
+  function stillRow(record, health) {
+    const still = health?.still || null;
+    if (still && STILL_SOURCE_KINDS.has(health.sourceKind)) return still;
+    if (
+      still &&
+      (record.projection?.fallbackFromVideo === true ||
+        record.projection?.stillFirst === true) &&
+      Date.now() - still.seenAt <= STILL_ROW_KEEP_MS
+    )
+      return still;
+    return null;
+  }
+
+  /**
+   * SPEC 22.9: LIVE ONLY is on and the camera is a video (HLS…) or MJPEG
+   * camera. Such a camera never shows or asks a still: no frame URL, no still
+   * row, and its live state is worded as live video even while it is down.
+   */
+  function liveOnlyCamera(camera) {
+    if (layerState._liveOnly !== true || !camera) return false;
+    if (camera.browserMediaUrl) return false;
+    if (parts.model.isBrowserOverlayCamera?.(camera)) return false;
+    const type = String(camera.feedType || '').toLowerCase();
+    return (
+      type === 'mjpeg' ||
+      type === 'mjpg' ||
+      parts.model.isVideoFeedCamera(camera) === true
+    );
+  }
+
+  /**
+   * The health row the source words are read from. While LIVE ONLY holds for
+   * a video camera (SPEC 22.9) a still's row (written when a still was asked
+   * with LIVE ONLY off) names no picture on show, and the server keeps it
+   * until a stream answer replaces it: the catalog's words stand instead.
+   */
+  function wordedHealth(camera, health) {
+    return liveOnlyCamera(camera) && STILL_SOURCE_KINDS.has(health?.sourceKind)
+      ? null
+      : health;
+  }
+
+  /**
+   * An MJPEG camera whose stream does not play right now: it is a still, and
+   * says the still's own words (its stream state is not a video state).
+   * Not with LIVE ONLY on, where no still is shown (SPEC 22.9).
+   */
+  function mjpegStill(record) {
+    const runtime = record.projection;
+    return (
+      runtime?.mjpeg === true &&
+      runtime.liveState !== 'playing' &&
+      !liveOnlyCamera(record.camera)
+    );
+  }
+
+  /** When the planned retry starts; an MJPEG retry too with LIVE ONLY on. */
+  function liveRetryAt(record) {
+    const runtime = record.projection;
+    const at = runtime?.recovery?.nextAt ?? null;
+    if (at !== null || !runtime?.mjpegRetryTimer) return at;
+    return liveOnlyCamera(record.camera)
+      ? finiteOrNull(runtime.recoveryNotBefore)
+      : null;
+  }
+
+  function feedFields(record, health) {
+    const liveOnly = liveOnlyCamera(record.camera);
+    const row = liveOnly ? null : stillRow(record, health);
+    return {
+      frameKind: row?.kind || '',
+      frameState: row?.state || '',
+      frameStaleReason: row?.staleReason || '',
+      frameAt: row?.frameAt ?? null,
+      frameLastOkAt: row?.lastOkAt ?? null,
+      frameRetryAt: row?.retryAt ?? null,
+      frameFailures: row?.failures || 0,
+      // Contract C3: the picture's own time, where it comes from, the
+      // camera's rhythm and when its next picture is due (null: not known).
+      pictureAt: row?.pictureAt ?? null,
+      pictureAgeSource: row?.pictureAgeSource || '',
+      periodMs: row?.periodMs ?? null,
+      nextDueAt: row?.nextDueAt ?? null,
+      liveState: mjpegStill(record) ? '' : record.projection?.liveState || '',
+      liveRetryAt: liveRetryAt(record),
+      // How far behind real time playing video is (contract C1), or null.
+      liveBehindMs: finiteOrNull(
+        record.projection?.liveBehindMs ?? record.liveBehindMs,
+      ),
+      // SPEC 22.9: present only while LIVE ONLY holds for this camera.
+      ...(liveOnly && { liveOnly: true }),
+    };
+  }
+
+  /**
+   * When the active camera's early request was made (0: none), so its frame
+   * URL changes then (design task 5). A provider minimum above the normal
+   * interval (Ottawa, the floored packs) never gets one; idle cameras and
+   * the wall keep their own intervals.
+   */
+  function earlyFrameAt(record, health) {
+    const sourceRefreshMs = Number(record.camera.frameRefreshMs);
+    if (
+      Number.isFinite(sourceRefreshMs) &&
+      sourceRefreshMs > ACTIVE_FRAME_REFRESH_MS
+    )
+      return 0;
+    record.frameEarly = nextEarlyFrame(
+      record.frameEarly ?? null,
+      stillRow(record, health),
+      Date.now(),
+      ACTIVE_FRAME_REFRESH_MS,
+    );
+    return record.frameEarly?.at ?? 0;
+  }
+
+  /** The early frame URL, or '' while there is none (and with LIVE ONLY). */
+  function earlyFrameUrl(camera, phaseMs) {
+    return phaseMs > 0 && !liveOnlyCamera(camera)
+      ? parts.frames.frameUrlFor(camera, ACTIVE_FRAME_REFRESH_MS, phaseMs)
+      : '';
+  }
+
+  /**
+   * The active camera's feed fields, for the panel's 1 Hz ticker: no full
+   * camera state, and a URL only for an early request.
+   * @returns {Object|null} null when the layer is off or no camera is active.
+   */
+  function activeFeed() {
+    if (!layerState._enabled) return null;
+    const record = parts.selection.getActiveRecord();
+    if (!record) return null;
+    const health = layerState._healthById.get(record.camera.id) || null;
+    return {
+      id: record.camera.id,
+      ...sourceFields(record.camera, health),
+      ...feedFields(record, health),
+      earlyFrameUrl: earlyFrameUrl(record.camera, earlyFrameAt(record, health)),
+    };
   }
 
   /**
@@ -168,6 +418,7 @@ export function createPresentation({
       Number.isFinite(sourceRefreshMs) && sourceRefreshMs > 0
         ? Math.max(defaultRefreshMs, sourceRefreshMs)
         : defaultRefreshMs;
+    const phaseMs = isActive ? earlyFrameAt(record, health) : 0;
     return {
       id: camera.id,
       name: camera.name,
@@ -202,16 +453,13 @@ export function createPresentation({
       accuracyM: Number.isFinite(camera.accuracyM) ? camera.accuracyM : null,
       positionSource: camera.positionSource || '',
       isVideo:
-        parts.model.isVideoFeedCamera(camera) &&
-        record.projection?.mode !== 'image',
-      sourceKind: camera.sourceKind?.startsWith('quebec-')
-        ? camera.sourceKind
-        : health?.sourceKind ||
-          camera.sourceKind ||
-          (camera.feedConfigured ? 'configured' : 'seed'),
-      sourceStatus: health?.status || 'unknown',
-      sourceMessage: health?.message || '',
-      sourceLabel: health?.label || camera.provider || '',
+        (parts.model.isVideoFeedCamera(camera) &&
+          record.projection?.mode !== 'image') ||
+        (record.projection?.mjpeg === true &&
+          record.projection.liveState === 'playing'),
+      ...sourceFields(camera, health),
+      ...feedFields(record, health),
+      earlyFrameUrl: earlyFrameUrl(camera, phaseMs),
       credit: camera.credit || '',
       calibration: {
         ...parts.calibration.normalizeCalibration(camera.calibration),
@@ -243,7 +491,10 @@ export function createPresentation({
       calBadge: parts.calibration.deriveCalBadge(camera),
       poseSource: camera.poseSource || null,
       basePose: camera.basePose ? { ...camera.basePose } : null,
-      frameUrl: parts.frames.frameUrlFor(camera, refreshMs),
+      // SPEC 22.9: no still for a video or MJPEG camera with LIVE ONLY on.
+      frameUrl: liveOnlyCamera(camera)
+        ? ''
+        : parts.frames.frameUrlFor(camera, refreshMs, phaseMs),
       mediaUrl: parts.frames.mediaUrlFor(camera),
     };
   }
@@ -258,7 +509,7 @@ export function createPresentation({
     const active = parts.selection.getActiveRecord();
     const activeId = active?.camera.id || null;
     const payload = {
-      enabled: layerState._enabled,
+      enabled: uiEnabled(layerState),
       // Compat boolean + the full tri-state (viewshed design §3b).
       showCoverage: layerState._coverageMode !== 'off',
       coverageMode: layerState._coverageMode,
@@ -267,6 +518,11 @@ export function createPresentation({
       autoHop: layerState._autoHop,
       autoHopSuspended: layerState._autoHopSuspended,
       autoHopSec: layerState._autoHopSec,
+      // SPEC 22.4: the choice, whether the list is being read, and the
+      // server's on-air summary of the last live read (null otherwise).
+      liveOnly: layerState._liveOnly === true,
+      catalogLoading: layerState._catalogLoading === true,
+      live: layerState._liveCensus || null,
       count: layerState._count,
       lastUpdate: layerState._lastUpdate,
       error: layerState._lastError,
@@ -293,6 +549,8 @@ export function createPresentation({
       activeCamera: active ? getPublicCameraState(active, activeId) : null,
       cameraIndex: cameraIndex(),
       summary: buildSummaryText(),
+      // The same array until the next catalog load.
+      packNotes: layerState._packNotes || [],
     };
     // The full per-camera state is built only when a subscriber reads it: a
     // catalog of tens of thousands would otherwise be rebuilt on every
@@ -366,6 +624,7 @@ export function createPresentation({
   return {
     buildSummaryText,
     getPublicCameraState,
+    activeFeed,
     uiState,
     notifyListeners,
     notifyListenersThrottled,

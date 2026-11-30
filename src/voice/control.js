@@ -4,7 +4,18 @@ import { useVoiceStore } from '../ui/stores/voice.js';
 import { applicationPinia } from '../ui/vueRuntime.js';
 
 // The assistant's name on its card. i18n-ignore: product name
-export const ASSISTANT_NAME = 'GEV';
+export const ASSISTANT_NAME = 'Mixantir';
+// His name while Jarvis is on the page (SPEC 24). i18n-ignore: product name
+export const JARVIS_NAME = 'Jarvis';
+
+/**
+ * The name the chat (History), the ask buttons and the old bar where it is
+ * mounted give the assistant: Jarvis while he is on (jarvisEnabled() and the
+ * jarvis store's `on`), else Mixantir. The app's own name never changes.
+ * @param {boolean} jarvisOn
+ */
+export const assistantName = (jarvisOn) =>
+  jarvisOn ? JARVIS_NAME : ASSISTANT_NAME;
 
 /** Bars in the dock waveform. */
 export const VOICE_VISUALIZER_BARS = 15;
@@ -106,8 +117,16 @@ function initialState(panel) {
       text: () =>
         t('Hold Space to speak · tap Space to activate focused controls'),
     },
-    // A typed chat error reads as chat's, without the microphone hint.
-    error: { text: '', typed: false, hint: true },
+    // A typed chat error reads as chat's, without the microphone hint;
+    // `asked`: the typed turn was Jarvis's (chatControl.js), whose talk says
+    // its own failure.
+    error: {
+      text: '',
+      typed: false,
+      hint: true,
+      missingKey: false,
+      asked: false,
+    },
     // Connection and turn state beside the selected mode's indicator.
     phase: { text: '' },
     voicePanel: {
@@ -130,6 +149,9 @@ function initialState(panel) {
       minimized: false,
       busy: false,
       status: () => t('Silent chat · microphone off'),
+      // The status is the idle line above (not a turn's own state): the
+      // panel may say what holds while Jarvis's talk has the bar's place.
+      idleLine: true,
       empty: true,
       quickChecked: true,
       // The latest reply, shown above the minimized bar.
@@ -301,8 +323,8 @@ export function createVoiceControl({
      * `preview-change`, `timeout-select`, `timeout-input`, `card-dismiss`,
      * `voice-back`, `voice-minimize`, `layout-dock`; the chat's
      * `chat-button`, `chat-close`, `chat-minimize`, `chat-restore`,
-     * `chat-back`, `chat-input`, `chat-keydown`, `chat-submit`, `chat-stop`,
-     * `chat-prompt`, `chat-suggestion`, `chat-quick-change`,
+     * `chat-back`, `chat-fold`, `chat-input`, `chat-keydown`, `chat-submit`,
+     * `chat-stop`, `chat-prompt`, `chat-suggestion`, `chat-quick-change`,
      * `chat-attach-toggle`, `chat-layer`, `chat-file-button`, `chat-files`,
      * `chat-attachment-remove`; and `locale` after a locale change, for an
      * owner's own words.

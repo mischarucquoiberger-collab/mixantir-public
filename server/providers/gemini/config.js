@@ -16,20 +16,25 @@ export function normalizeGeminiModel(value) {
 
 /**
  * REST BidiGenerateContentSetup fields, excluding its model resource name.
- * `overpass` says an operator configured Overpass, which `osm_query` needs.
+ * `overpass` says an operator configured Overpass, which `osm_query` needs;
+ * `jarvis` (JARVIS_ENABLED) gives the live session Jarvis's character.
  */
 export function createGeminiLiveConfig(
   annotationGuidance,
   inputMode = 'open-mic',
   tools = GEV_REALTIME_TOOLS,
-  { overpass = false } = {},
+  { overpass = false, jarvis = false } = {},
 ) {
   if (!['open-mic', 'push-to-talk'].includes(inputMode))
     throw new Error('Invalid Gemini input mode');
   const config = {
     generationConfig: { responseModalities: ['AUDIO'] },
     systemInstruction: {
-      parts: [{ text: realtimeInstructions(annotationGuidance, { overpass }) }],
+      parts: [
+        {
+          text: realtimeInstructions(annotationGuidance, { overpass, jarvis }),
+        },
+      ],
     },
     tools: [
       {

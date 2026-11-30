@@ -1,0 +1,24 @@
+<!doctype html>
+<html
+  lang="en"
+  data-mx-assets="/intro/"
+  data-mx-media="/intro/media/"
+  data-mx-brand="/brand/"
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Opening overlay (development)</title>
+    <link rel="icon" href="data:," />
+    <!--
+      The Mac app's overlay page, run in a browser on the dev server:
+      http://localhost:4173/dev/intro-shell/  (see shell-stand-in.js for
+      the address switches). The stand-in plays the Mac shell's part.
+    -->
+    <link rel="stylesheet" href="/src/intro/intro.css" />
+    <script src="./shell-stand-in.js"></script>
+  </head>
+  <body style="margin: 0; background: #000">
+    <script type="module" src="/src/intro/hosts/shell.js"></script>
+  </body>
+</html>

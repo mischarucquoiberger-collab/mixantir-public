@@ -14,6 +14,7 @@ import {
   TRIPCHECK_IMAGE_ORIGIN,
   NSW_IMAGE_ORIGIN,
   NSW_IMAGE_USER_AGENT,
+  OHGO_IMAGE_ORIGIN,
   OTTAWA_IMAGE_ORIGIN,
   TALLINN_IMAGE_ORIGIN,
   TARKTEE_IMAGE_ORIGIN,
@@ -23,71 +24,146 @@ import {
   WARENDORF_IMAGE_ORIGINS,
   WSDOT_IMAGE_ORIGIN,
 } from './constants.js';
+import { STATE_511_SITES } from './state511Sites.js';
+/** The five placeholder cards: headline, the plain-English line below it, and whether the camera glyph is crossed out. */
+const CCTV_CARD_KINDS = Object.freeze({
+  offline: Object.freeze({
+    headline: 'CAMERA OFFLINE',
+    line: 'No picture right now. Retrying automatically.',
+    slash: true,
+  }),
+  waiting: Object.freeze({
+    headline: 'WAITING FOR NEXT PICTURE',
+    line: 'This provider limits how often a camera can be read.',
+    slash: false,
+  }),
+  'no-feed': Object.freeze({
+    headline: 'NO PICTURE AVAILABLE',
+    line: 'This camera has no still picture here.',
+    slash: true,
+  }),
+  maintenance: Object.freeze({
+    headline: 'CAMERA UNDER MAINTENANCE',
+    line: 'The operator has paused this camera.',
+    slash: false,
+  }),
+  'video-only': Object.freeze({
+    headline: 'LIVE VIDEO CAMERA',
+    line: 'No still picture. Open the camera to play its stream.',
+    slash: false,
+  }),
+});
+
+/** Today's status strings, as the call sites pass them, mapped to a card kind. */
+const CCTV_CARD_KIND_BY_STATUS = Object.freeze({
+  'UPSTREAM UNAVAILABLE': 'offline',
+  'NO UPSTREAM CONFIGURED': 'no-feed',
+  'WAITING FOR NEXT FRAME': 'waiting',
+  'CAMERA UNDER ADJUSTMENT': 'maintenance',
+});
+
+const CCTV_CARD_FONT =
+  'font-family="ui-monospace, \'SF Mono\', Menlo, Consolas, monospace"';
+
+/** Characters an XML document cannot hold (C0 controls other than tab and line breaks, U+FFFE, U+FFFF). */
+const XML_INVALID_CHARS =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+
 /**
- * Generate a synthetic SVG billboard image for a CCTV camera placeholder.
+ * At most `max` characters (code points); the last one is an ellipsis when the
+ * text was cut. Characters XML cannot hold are dropped first, so the card
+ * always parses.
+ */
+function cutCardText(text, max) {
+  const chars = Array.from(String(text ?? '').replace(XML_INVALID_CHARS, ''));
+  if (chars.length <= max) return chars.join('');
+  return chars.slice(0, max - 1).join('') + '…';
+}
+
+/**
+ * Generate the placeholder card shown when a camera has no picture to serve.
  *
- * Produces a 960x540 SVG with a deterministic gradient (hue derived from
- * camera ID hash), scanline overlay, HUD-style grid, and text labels
- * showing camera name, city, ID, status, and current timestamp. Used
- * when no upstream image or Street View fallback is available.
+ * A 960x540 SVG with intrinsic `width` and `height` (the client draws it on a
+ * canvas and reads its natural size): a video-camera glyph, crossed by an
+ * amber slash when the camera is offline or has no picture; a headline in
+ * large type; a plain-English line; the camera name; then city, id and time.
+ * Every text is cut so that characters x 0.62 x font size stays under 880 px.
  *
  * @param {object} opts
  * @param {string} opts.cameraId
  * @param {string} opts.label
  * @param {string} [opts.city]
- * @param {string} [opts.status]
+ * @param {string} [opts.status] - Today's status strings pick the card; any
+ *   other status is shown as the headline.
+ * @param {'offline'|'waiting'|'no-feed'|'maintenance'|'video-only'} [opts.kind]
+ *   - Overrides the status mapping.
+ * @param {Date} [opts.now=new Date()]
  * @returns {string} SVG markup string.
  */
-export function buildSyntheticCctvSvg({ cameraId, label, city, status }) {
+export function buildSyntheticCctvSvg({
+  cameraId,
+  label,
+  city,
+  status,
+  kind,
+  now = new Date(),
+} = {}) {
   const seed = hashSeed(`${cameraId}:${label}:${city}`);
   const hue = seed % 360;
   const hue2 = (hue + 46) % 360;
-  const now = new Date();
-  const ts = now.toISOString().replace('T', ' ').replace('Z', 'Z').slice(0, 20);
-  const safeLabel = escapeXml(label);
-  const safeCity = escapeXml(city || 'GLOBAL GRID');
-  const safeId = escapeXml(cameraId);
-  const safeStatus = escapeXml(status || 'SYNTHETIC');
+  let stamp = '';
+  try {
+    stamp = now.toISOString().replace('T', ' ').slice(0, 19) + 'Z';
+  } catch {
+    stamp = '';
+  }
+  const resolvedKind = Object.hasOwn(CCTV_CARD_KINDS, kind)
+    ? kind
+    : !status
+      ? 'no-feed'
+      : Object.hasOwn(CCTV_CARD_KIND_BY_STATUS, status)
+        ? CCTV_CARD_KIND_BY_STATUS[status]
+        : null;
+  const card = resolvedKind
+    ? CCTV_CARD_KINDS[resolvedKind]
+    : { headline: cutCardText(status, 27), line: '', slash: true };
+  const headline = card.headline;
+  const headlineSize = Array.from(headline).length > 20 ? 52 : 64;
+  const titleText =
+    headline.charAt(0).toUpperCase() +
+    headline.slice(1).toLowerCase() +
+    ': ' +
+    cutCardText(label, 200);
+  const slash = card.slash
+    ? `
+  <line x1="340" y1="250" x2="620" y2="70" stroke="#020509" stroke-width="34" stroke-linecap="round" />
+  <line x1="340" y1="250" x2="620" y2="70" stroke="#ffb454" stroke-width="16" stroke-linecap="round" />`
+    : '';
+  const FONT = CCTV_CARD_FONT;
 
-  return `
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" role="img">
+  <title>${escapeXml(titleText)}</title>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="hsl(${hue}, 35%, 10%)" />
-      <stop offset="60%" stop-color="hsl(${hue2}, 42%, 6%)" />
+      <stop offset="0%" stop-color="hsl(${hue}, 35%, 12%)" />
+      <stop offset="60%" stop-color="hsl(${hue2}, 42%, 7%)" />
       <stop offset="100%" stop-color="#020509" />
     </linearGradient>
-    <radialGradient id="flare" cx="0.22" cy="0.24" r="0.78">
-      <stop offset="0%" stop-color="hsla(${hue2}, 100%, 65%, 0.35)" />
-      <stop offset="100%" stop-color="hsla(${hue2}, 100%, 40%, 0)" />
-    </radialGradient>
-    <pattern id="scan" width="8" height="8" patternUnits="userSpaceOnUse">
-      <rect width="8" height="8" fill="transparent" />
-      <rect y="0" width="8" height="1" fill="rgba(255,255,255,0.08)" />
-      <rect y="4" width="8" height="1" fill="rgba(255,255,255,0.05)" />
-    </pattern>
   </defs>
   <rect width="960" height="540" fill="url(#bg)" />
-  <rect width="960" height="540" fill="url(#flare)" />
-  <rect width="960" height="540" fill="url(#scan)" />
-  <g stroke="rgba(123,233,255,0.25)" stroke-width="1" fill="none">
-    <path d="M60 460 Q300 300 520 420 T900 320" />
-    <path d="M100 160 Q340 40 620 130 T920 90" />
-    <path d="M20 280 Q220 230 390 270 T760 250" />
-  </g>
-  <g fill="none" stroke="rgba(180,248,255,0.2)" stroke-width="1">
-    <rect x="70" y="80" width="820" height="380" rx="8" />
-    <line x1="70" y1="270" x2="890" y2="270" />
-    <line x1="480" y1="80" x2="480" y2="460" />
-  </g>
-  <g fill="#9cefff" font-family="JetBrains Mono, monospace" text-transform="uppercase">
-    <text x="74" y="54" font-size="16" letter-spacing="2">CCTV FEED PLACEHOLDER</text>
-    <text x="74" y="512" font-size="14" letter-spacing="1.5">${safeLabel} · ${safeCity}</text>
-    <text x="646" y="512" font-size="13" letter-spacing="1.2">${safeId}</text>
-    <text x="704" y="54" font-size="15" letter-spacing="2">${escapeXml(ts)}</text>
-    <text x="74" y="486" font-size="13" letter-spacing="1.3">${safeStatus}</text>
-  </g>
-</svg>`.trim();
+  <rect x="20" y="20" width="920" height="500" rx="10" fill="none" stroke="#7be9ff" stroke-opacity="0.3" stroke-width="2" />
+  <g fill="none" stroke="#9cefff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="352" y="96" width="176" height="128" rx="18" />
+    <path d="M528 142 L608 104 L608 216 L528 178" />
+  </g>${slash}
+  <text x="480" y="332" ${FONT} font-size="${headlineSize}" font-weight="700" text-anchor="middle" fill="#e8fbff">${escapeXml(headline)}</text>
+  <text x="480" y="380" ${FONT} font-size="26" text-anchor="middle" fill="#9cefff">${escapeXml(card.line)}</text>
+  <text x="480" y="440" ${FONT} font-size="24" text-anchor="middle" fill="#e8fbff">${escapeXml(cutCardText(label, 56))}</text>
+  <text x="40" y="58" ${FONT} font-size="18" fill="#9cefff">MIXANTIR · CCTV</text>
+  <text x="920" y="58" ${FONT} font-size="18" text-anchor="end" fill="#9cefff">${escapeXml(stamp)}</text>
+  <text x="40" y="498" ${FONT} font-size="18" fill="#9cefff">${escapeXml(cutCardText(city, 40))}</text>
+  <text x="920" y="498" ${FONT} font-size="18" text-anchor="end" fill="#9cefff">${escapeXml(cutCardText(cameraId, 32))}</text>
+</svg>`;
 }
 
 /**
@@ -146,7 +222,10 @@ const CCTV_RASTER_IMAGE_TYPES = new Set([
  * @returns {string|null}
  */
 export function cctvRasterImageType(contentType) {
-  const essence = parseMediaType(contentType)?.essence;
+  const parsed = parseMediaType(contentType)?.essence;
+  // `image/jpg` is not a registered type, but the City of Ottawa's frame API
+  // labels its JPEGs with it (measured 2026-11-21).
+  const essence = parsed === 'image/jpg' ? 'image/jpeg' : parsed;
   return CCTV_RASTER_IMAGE_TYPES.has(essence) ? essence : null;
 }
 
@@ -199,6 +278,8 @@ export async function proxyMediaResponse(
     idleTimeoutMs = CCTV_MEDIA_IDLE_TIMEOUT_MS,
     contentType = upstream.headers.get('content-type') ||
       'application/octet-stream',
+    // Called once, when the first upstream byte is relayed (the on-air census).
+    onFirstByte = null,
   } = {},
 ) {
   const cacheControl = upstream.headers.get('cache-control') || 'no-store';
@@ -311,6 +392,14 @@ export async function proxyMediaResponse(
   // flowing before the destination is attached would spill chunks nobody
   // forwards. Only bytes from upstream renew the deadline.
   stream.on('data', armIdleDeadline);
+  if (onFirstByte)
+    stream.once('data', () => {
+      try {
+        onFirstByte();
+      } catch {
+        /* bookkeeping never fails a relay */
+      }
+    });
 }
 
 /**
@@ -438,10 +527,34 @@ export async function fetchCctvMediaUpstream(
 }
 
 /**
+ * Build the once-only outcome reporter of one frame fetch. The callback is
+ * called at most once, and its own errors never reach the fetcher.
+ *
+ * @param {Function|undefined} onOutcome
+ * @returns {(outcome: {ok: boolean, reason?: string, status?: number}) => void}
+ */
+function frameOutcomeReporter(onOutcome) {
+  let reported = false;
+  return (outcome) => {
+    if (reported || typeof onOutcome !== 'function') return;
+    reported = true;
+    try {
+      onOutcome(outcome);
+    } catch {
+      /* an observer's failure never changes the frame result */
+    }
+  };
+}
+
+/**
  * Fetch and decode a TxDOT ITS / TransGuide snapshot.
  *
  * TxDOT returns JSON with a base64-encoded JPEG in `snippet`, rather than
  * returning image/jpeg directly.
+ *
+ * `onOutcome` (optional) is called exactly once, before the function returns,
+ * with `{ ok: true }` or `{ ok: false, reason, status? }`; reasons are
+ * `no-url`, `pin`, `http`, `size`, `payload`, `timeout` and `network`.
  */
 export async function fetchTxdotSnapshot(
   url,
@@ -449,25 +562,39 @@ export async function fetchTxdotSnapshot(
     fetchImpl = fetch,
     timeoutMs = CCTV_FRAME_FETCH_TIMEOUT_MS,
     maxBytes = CCTV_FRAME_MAX_BODY_BYTES,
+    onOutcome,
   } = {},
 ) {
-  if (!url) return null;
+  const report = frameOutcomeReporter(onOutcome);
+  const fail = (reason, status) => {
+    report(
+      status === undefined
+        ? { ok: false, reason }
+        : { ok: false, reason, status },
+    );
+    return null;
+  };
+  if (!url) return fail('no-url');
   let parsed;
   try {
     parsed = new URL(url);
   } catch {
-    return null;
+    return fail('pin');
   }
   if (
     parsed.origin !== 'https://its.txdot.gov' ||
     parsed.pathname !== '/its/DistrictIts/GetCctvSnapshotByIcdId'
   ) {
-    return null;
+    return fail('pin');
   }
   // Base64 inflates by 4/3; the JSON envelope adds a few bytes of framing.
   const maxEnvelopeBytes = Math.ceil((maxBytes * 4) / 3) + 4096;
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
   try {
     // The snapshot endpoint answers directly; a redirect is not followed, so
     // the origin/path pin above holds for the request that is actually made.
@@ -479,39 +606,151 @@ export async function fetchTxdotSnapshot(
       signal: controller.signal,
       redirect: 'manual',
     });
-    if (!upstream.ok) return null;
+    if (!upstream.ok) return fail('http', Number(upstream.status) || 0);
     const envelope = await readCappedResponseBytes(upstream, maxEnvelopeBytes);
-    if (!envelope) return null;
+    if (!envelope) return fail(timedOut ? 'timeout' : 'size');
     let payload;
     try {
       payload = JSON.parse(envelope.toString('utf8'));
     } catch {
-      return null;
+      return fail('payload');
     }
     let snippet =
       typeof payload?.snippet === 'string' ? payload.snippet.trim() : '';
-    if (!snippet) return null;
+    if (!snippet) return fail('payload');
     snippet = snippet.replace(/^data:image\/jpeg;base64,/i, '');
     // Canonical base64 only (4-char groups, padding only at the end):
     // Buffer.from() silently skips junk, which would let a non-image body
     // decode into "something".
+    if (snippet.length > maxEnvelopeBytes) return fail('size');
     if (
-      snippet.length > maxEnvelopeBytes ||
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
         snippet,
       )
     ) {
-      return null;
+      return fail('payload');
     }
     const body = Buffer.from(snippet, 'base64');
-    if (body.length < 4 || body.length > maxBytes) return null;
-    if (body[0] !== 0xff || body[1] !== 0xd8 || body[2] !== 0xff) return null;
-    return { ok: true, body, contentType: 'image/jpeg' };
+    if (body.length > maxBytes) return fail('size');
+    if (body.length < 4) return fail('payload');
+    if (body[0] !== 0xff || body[1] !== 0xd8 || body[2] !== 0xff)
+      return fail('payload');
+    report({ ok: true });
+    const feedAt = parseUsCentralTimestamp(payload.timestampFormatted);
+    const { date } = pictureHeaders(upstream);
+    return {
+      ok: true,
+      body,
+      contentType: 'image/jpeg',
+      ...(feedAt === undefined ? {} : { feedAt }),
+      ...(date === undefined ? {} : { date }),
+    };
   } catch {
-    return null;
+    return fail(timedOut ? 'timeout' : 'network');
   } finally {
     clearTimeout(timeoutId);
     controller.abort();
+  }
+}
+
+/** A header value fit to keep and send back: visible ASCII, at most 200 characters. */
+function cleanHeaderValue(value) {
+  return typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 200 &&
+    /^[\x20-\x7e]+$/.test(value)
+    ? value
+    : undefined;
+}
+
+/**
+ * The headers that date a picture (contract C3): `lastModified`, `etag` and
+ * the operator's own `date`, each only when present and clean.
+ */
+function pictureHeaders(upstream) {
+  const out = {};
+  for (const [key, name] of [
+    ['lastModified', 'last-modified'],
+    ['etag', 'etag'],
+    ['date', 'date'],
+  ]) {
+    let value;
+    try {
+      value = cleanHeaderValue(upstream?.headers?.get?.(name));
+    } catch {
+      value = undefined;
+    }
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}
+
+/** Wall-clock parts of one instant in US Central time, built once. */
+let centralParts = null;
+
+function centralOffsetMs(utcMs) {
+  if (!centralParts) {
+    centralParts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Chicago',
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    });
+  }
+  const parts = {};
+  for (const { type, value } of centralParts.formatToParts(new Date(utcMs)))
+    parts[type] = Number(value);
+  const wall = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour % 24,
+    parts.minute,
+    parts.second,
+  );
+  return wall - Math.floor(utcMs / 1000) * 1000;
+}
+
+/**
+ * A TxDOT `timestampFormatted` ("11/29/2026 2:06 AM", US Central time,
+ * daylight saving included) as epoch ms, or undefined when it does not parse.
+ *
+ * @param {unknown} text
+ * @returns {number|undefined}
+ */
+export function parseUsCentralTimestamp(text) {
+  if (typeof text !== 'string') return undefined;
+  const m =
+    /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AP]M)\s*$/i.exec(
+      text,
+    );
+  if (!m) return undefined;
+  const [month, day, year, hour12, minute] = m.slice(1, 6).map(Number);
+  const second = m[6] === undefined ? 0 : Number(m[6]);
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    hour12 < 1 ||
+    hour12 > 12 ||
+    minute > 59 ||
+    second > 59
+  )
+    return undefined;
+  if (new Date(Date.UTC(year, month - 1, day)).getUTCDate() !== day)
+    return undefined;
+  const hour = (hour12 % 12) + (m[7].toUpperCase() === 'PM' ? 12 : 0);
+  const wall = Date.UTC(year, month - 1, day, hour, minute, second);
+  try {
+    let utc = wall - centralOffsetMs(wall);
+    utc = wall - centralOffsetMs(utc);
+    return Number.isFinite(utc) ? utc : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -536,10 +775,12 @@ for (const prefix of [
   HK_IMAGE_ORIGIN,
   KING_COUNTY_IMAGE_ORIGIN,
   WSDOT_IMAGE_ORIGIN,
+  OHGO_IMAGE_ORIGIN,
   A22_IMAGE_ORIGIN,
   TRIPCHECK_IMAGE_ORIGIN,
   MLIT_RIVER_IMAGE_ORIGIN,
   ...TAIWAN_HIGHWAY_IMAGE_ORIGINS,
+  ...STATE_511_SITES.map((site) => site.imageOrigin),
 ]) {
   const host = new URL(prefix).hostname;
   CCTV_PINNED_PREFIXES_BY_HOST.set(host, [
@@ -582,9 +823,10 @@ export async function fetchWithinHost(url, init, fetchImpl = fetch) {
       redirect: 'manual',
     });
     // Anything that is not a 3xx (including a test double with no status) is
-    // the final answer.
+    // the final answer, and so is a 304 (Not Modified), which redirects
+    // nowhere.
     const status = Number(upstream?.status);
-    if (!(status >= 300 && status < 400)) return upstream;
+    if (!(status >= 300 && status < 400) || status === 304) return upstream;
     const location = upstream.headers.get('location');
     try {
       await upstream.body?.cancel();
@@ -857,7 +1099,16 @@ async function readFirstMjpegFrame(upstream, maxBytes) {
  *   answer and keep its first JPEG. Only sources registered as MJPEG stills
  *   (the Taiwan Highway Bureau feeds) set it; any other host answering
  *   multipart falls through to the next fallback.
- * @returns {Promise<{ok:true,body:Buffer,contentType:string}|null>}
+ * @param {Function} [options.onOutcome] - Called exactly once, before the
+ *   function returns, with `{ ok: true }` or `{ ok: false, reason, status? }`;
+ *   reasons are `no-url`, `redirect`, `http`, `type`, `size`, `mjpeg`,
+ *   `timeout` and `network`. It never changes the return value.
+ * @param {{etag?: string, lastModified?: string}|null} [options.conditional] -
+ *   The validators of the picture the caller holds: sent as If-None-Match /
+ *   If-Modified-Since, and a 304 then answers `{ ok: true, notModified: true }`
+ *   (an unasked 304 is an `http` failure).
+ * @returns {Promise<{ok:true,body:Buffer,contentType:string,lastModified?:string,etag?:string,date?:string}|{ok:true,notModified:true,lastModified?:string,etag?:string,date?:string}|null>}
+ *   A picture also carries the operator's Last-Modified, ETag and Date.
  */
 export async function fetchCctvImageFromUpstream(
   url,
@@ -866,39 +1117,69 @@ export async function fetchCctvImageFromUpstream(
     timeoutMs = CCTV_FRAME_FETCH_TIMEOUT_MS,
     maxBytes = CCTV_FRAME_MAX_BODY_BYTES,
     allowMjpeg = false,
+    onOutcome,
+    conditional = null,
   } = {},
 ) {
-  if (!url || !/^https?:\/\//i.test(url)) return null;
+  const report = frameOutcomeReporter(onOutcome);
+  const fail = (reason, status) => {
+    report(
+      status === undefined
+        ? { ok: false, reason }
+        : { ok: false, reason, status },
+    );
+    return null;
+  };
+  if (!url || !/^https?:\/\//i.test(url)) return fail('no-url');
+  const headers = { 'User-Agent': cctvUpstreamUserAgent(url) };
+  const ifNoneMatch = cleanHeaderValue(conditional?.etag);
+  const ifModifiedSince = cleanHeaderValue(conditional?.lastModified);
+  if (ifNoneMatch !== undefined) headers['If-None-Match'] = ifNoneMatch;
+  if (ifModifiedSince !== undefined)
+    headers['If-Modified-Since'] = ifModifiedSince;
+  const asked = ifNoneMatch !== undefined || ifModifiedSince !== undefined;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => {
     controller.abort(
       new DOMException('CCTV upstream frame fetch timed out', 'TimeoutError'),
     );
   }, timeoutMs);
+  const timedOut = () =>
+    controller.signal.aborted &&
+    controller.signal.reason?.name === 'TimeoutError';
   try {
     const upstream = await fetchWithinHost(
       url,
-      {
-        headers: { 'User-Agent': cctvUpstreamUserAgent(url) },
-        signal: controller.signal,
-      },
+      { headers, signal: controller.signal },
       fetchImpl,
     );
-    if (!upstream) return null;
+    if (!upstream) return fail('redirect');
+    if (asked && Number(upstream.status) === 304) {
+      try {
+        await upstream.body?.cancel();
+      } catch {
+        /* no-op */
+      }
+      report({ ok: true });
+      return { ok: true, notModified: true, ...pictureHeaders(upstream) };
+    }
     if (!upstream.ok) {
       try {
         await upstream.body?.cancel();
       } catch {
         /* no-op */
       }
-      return null;
+      return fail('http', Number(upstream.status) || 0);
     }
     const upstreamType = upstream.headers.get('content-type');
     const contentType = cctvRasterImageType(upstreamType);
     if (contentType) {
       const body = await readCappedResponseBytes(upstream, maxBytes);
-      if (!body) return null;
-      return { ok: true, body, contentType };
+      if (!body) return fail(timedOut() ? 'timeout' : 'size');
+      // An empty body is no picture, whatever its label says.
+      if (body.length === 0) return fail('type');
+      report({ ok: true });
+      return { ok: true, body, contentType, ...pictureHeaders(upstream) };
     }
     if (!allowMjpeg || !cctvLiveMediaType('mjpeg', upstreamType)) {
       try {
@@ -906,13 +1187,20 @@ export async function fetchCctvImageFromUpstream(
       } catch {
         /* no-op */
       }
-      return null;
+      return fail('type');
     }
     const body = await readFirstMjpegFrame(upstream, maxBytes);
-    if (!body) return null;
-    return { ok: true, body, contentType: 'image/jpeg' };
+    if (!body) return fail(timedOut() ? 'timeout' : 'mjpeg');
+    report({ ok: true });
+    const { date } = pictureHeaders(upstream);
+    return {
+      ok: true,
+      body,
+      contentType: 'image/jpeg',
+      ...(date === undefined ? {} : { date }),
+    };
   } catch {
-    return null;
+    return fail(timedOut() ? 'timeout' : 'network');
   } finally {
     clearTimeout(timeoutId);
     controller.abort();

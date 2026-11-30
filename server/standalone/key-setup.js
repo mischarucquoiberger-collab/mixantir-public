@@ -165,7 +165,8 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
   const providerStatus = () => {
     const inStore = storeValues();
     const status = keySetupStatus(process.env);
-    for (const key of status.keys) {
+    // The camera source rows (CAMERA_KEY_SETUP_KEYS) are attributed the same way.
+    for (const key of [...status.keys, ...status.cameraKeys]) {
       // 'file' = this panel's own store holds exactly this value (replace/remove
       // offered); 'external' = supplied by env/Keychain/another workflow
       // (read-only — the panel must never rewrite or delete it).

@@ -1,6 +1,6 @@
-# Contributing to God's Eye View
+# Contributing to Mixantir
 
-Thanks for being here. God's Eye View is an open foundation for live spatial intelligence in the browser, and it gets better when more people run it, break it, and extend it.
+Thanks for being here. Mixantir is an open foundation for live spatial intelligence in the browser, and it gets better when more people run it, break it, and extend it.
 
 ## Getting set up
 
@@ -17,6 +17,9 @@ npm install
 npm run doctor
 ./scripts/dev-fresh.sh        # or: npm run dev (keys are optional)
 ```
+
+The clone fetches the upstream God's Eye View. In a copy of Mixantir you
+already have, start at `nvm install`.
 
 No key is required to start: the app boots on keyless Esri World Imagery with
 keyless terrain, and OSM takes over automatically if Esri is unreachable.
@@ -263,10 +266,11 @@ Maintainers may hold a layer PR until all four are there.
 
 ## Maintainers
 
-God's Eye View is maintained by [Bilawal Sidhu](https://github.com/bilawalsidhu)
-and [Sameh Khamis](https://github.com/samehkhamis) at
+Mixantir is a renamed copy of God's Eye View. God's Eye View is maintained by
+[Bilawal Sidhu](https://github.com/bilawalsidhu) and
+[Sameh Khamis](https://github.com/samehkhamis) at
 [Halfpixel](https://halfpixel.ai). Either maintainer can review and merge
-contributions.
+contributions to [its repository](https://github.com/bilawalsidhu/gods-eye-view).
 
 ## Ground rules
 

@@ -1,8 +1,26 @@
+import { storiesEnabled } from './enabled.js';
+
 const STORIES_PARAMS = ['stories', 'story'];
 const wantsStories = () => {
   const params = new URLSearchParams(location.search);
   return STORIES_PARAMS.some((p) => params.has(p));
 };
+
+/** Take the Stories parameters out of the address; every other part stays as written. */
+function dropStoriesParams() {
+  const parts = location.search.slice(1).split('&');
+  const kept = parts.filter(
+    (part) =>
+      !STORIES_PARAMS.includes([...new URLSearchParams(part).keys()][0]),
+  );
+  if (kept.length === parts.length) return;
+  const search = kept.filter(Boolean).join('&');
+  history.replaceState(
+    history.state,
+    '',
+    `${location.pathname}${search ? `?${search}` : ''}${location.hash}`,
+  );
+}
 
 /** Stop microphone use on entry while letting an active typed turn finish. */
 export function stopVoiceForStories(session) {
@@ -23,6 +41,8 @@ export function stopVoiceForStories(session) {
  * @returns {Function|null}
  */
 export function storiesOpener({ openStories, store, stories }) {
+  // Stories switched off (enabled.js): open_stories answers "unavailable".
+  if (!storiesEnabled()) return null;
   if (typeof openStories === 'function') return openStories;
   if (!store.available) return null;
   return ({ isCurrent }) =>
@@ -66,8 +86,14 @@ export function bootStories({
       import('../ui/views/stories/StoryScreen.vue'),
     ]),
 }) {
-  store.available = available;
-  if (!available) {
+  // Switched off (enabled.js), Stories is not offered anywhere: no listener,
+  // no load, no story from the address.
+  store.available = available && storiesEnabled();
+  // A dead ?story= or ?stories leaves the address, without a reload, so a
+  // share link or reload does not carry it. An inline embed's address is the
+  // host page's and stays as it is.
+  if (available && !storiesEnabled()) dropStoriesParams();
+  if (!store.available) {
     const off = {
       open: async () => {},
       openStory: async () => {},

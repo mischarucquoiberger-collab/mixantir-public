@@ -1,0 +1,184 @@
+:root {
+  color-scheme: dark;
+  --bg: #0a0a0f;
+  --fg: #e8eaf0;
+  --muted: #9aa0ad;
+  --accent: #5fb4ff;
+  --warn: #ffcf66;
+  --panel: #14151d;
+  --border: #262836;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    13px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    'Helvetica Neue',
+    sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  overflow: hidden;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 22px 28px 18px;
+  text-align: center;
+}
+
+main[data-view='starting'] {
+  justify-content: center;
+}
+
+/* The server log view (T16): the log fills the window. */
+main[data-view='log'] {
+  align-items: stretch;
+  padding: 14px 16px 16px;
+  text-align: left;
+}
+
+[data-view='log'] .logo {
+  display: none;
+}
+
+[data-view='log'] h1 {
+  margin: 0;
+  font-size: 14px;
+}
+
+[data-view='log'] p {
+  max-width: none;
+}
+
+[data-view='log'] .notice {
+  -webkit-user-select: text;
+  user-select: text;
+  word-break: break-all;
+}
+
+[data-view='log'] .log {
+  margin-top: 6px;
+}
+
+.logo {
+  width: 56px;
+  height: 56px;
+  flex: none;
+}
+
+h1 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+  max-width: 480px;
+}
+
+.status {
+  color: var(--muted);
+}
+
+[data-view='error'] .status {
+  display: none;
+}
+
+.elapsed {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.body {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.hint {
+  color: var(--warn);
+}
+
+.notice {
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.log {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font:
+    11px/1.35 ui-monospace,
+    Menlo,
+    monospace;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-all;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.actions:empty {
+  display: none;
+}
+
+button {
+  min-width: 88px;
+  padding: 5px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--accent);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06101c;
+}

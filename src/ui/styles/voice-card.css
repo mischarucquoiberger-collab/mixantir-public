@@ -126,13 +126,14 @@
 }
 
 .gev-voice-card-who {
-  flex: 0 0 1.7rem;
+  flex: 0 0 3.1rem;
   padding-top: 0.14rem;
   color: var(--text-dim);
 }
 
 .gev-voice-card-caption[data-role='assistant'] .gev-voice-card-who {
   color: rgba(54, 220, 255, 0.72);
+  text-transform: uppercase;
 }
 
 .gev-voice-card-caption[data-role='user'] .gev-voice-card-text {

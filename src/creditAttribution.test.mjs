@@ -274,7 +274,7 @@ const DOCKED_RAIL = 'body.context-docked #right-context-rail';
 // the Omnibar and the voice control share the dock; outside it the legacy
 // layout below governs.
 const OMNIBAR_SCOPE =
-  'body:not(.mobile-shell):not(.cockpit-mode):not(.scene-playback-mode):not(.ui-clean-view):not(.recording-mode):where(:has(#gev-omnibar):has(#command-dock > #gev-voice-control))';
+  'body:not(.mobile-shell):not(.cockpit-mode):not(.scene-playback-mode):not(.ui-clean-view):not(.recording-mode):where(:has(#gev-omnibar, #command-dock > .jarvis-dock):has(#command-dock > #gev-voice-control))';
 const OMNIBAR = Object.freeze({
   dock: `${OMNIBAR_SCOPE} #command-dock`,
   credit: `${OMNIBAR_SCOPE} :is(#cesium-credits, #gev-credits)`,

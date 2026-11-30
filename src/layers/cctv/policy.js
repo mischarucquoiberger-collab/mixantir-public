@@ -19,6 +19,27 @@ export const MAX_AUTO_HOP_SEC = 90;
 
 export const HEALTH_SYNC_INTERVAL_MS = 7000;
 
+/** A health read that has not answered by then is given up (D5). */
+export const HEALTH_FETCH_TIMEOUT_MS = 8000;
+
+/** Delay of the quiet health read after the panel's picture settles (D1). */
+export const HEALTH_FOLLOW_UP_DELAY_MS = 400;
+
+/** A monitor-plane still that has not settled by then is given up (D5). */
+export const FRAME_LOAD_TIMEOUT_MS = 20000;
+
+/** A card picture that has not settled by then counts as failed (D5). */
+export const CARD_FRAME_TIMEOUT_MS = 20000;
+
+/**
+ * How long the last still row is trusted while stills stand in for a failed
+ * stream and a stream attempt has overwritten the camera's health row (D20).
+ */
+export const STILL_ROW_KEEP_MS = 30000;
+
+/** A camera list read that failed is asked for once more after this (D17). */
+export const CATALOG_RETRY_DELAY_MS = 2000;
+
 export const IDLE_FRAME_REFRESH_MS = 60000;
 
 export const PROJECTION_ACTIVE_REFRESH_MS = 10000;
@@ -184,9 +205,12 @@ export const PROBE_MIN_RANGE_M = 12;
 // Bounded wait for the enable-time ground-prior batch: warm proxy disk cache
 // resolves in milliseconds; a cold/slow upstream must never hang layer init,
 // so past this budget init proceeds on catalog fallbacks and the batch applies
-// post-hoc (applyLateGroundPriors) when it lands.
+// post-hoc (applyLateGroundPriors) when it lands. Kept short so the camera
+// count shows within 2 s of switching Cameras on even when some positions
+// have no saved height yet (the terrain service takes 5 to 12 s a chunk then;
+// 8 s here kept the count back 8.2 s on 2026-11-21).
 
-export const GROUND_PRIOR_INIT_WAIT_MS = 8000;
+export const GROUND_PRIOR_INIT_WAIT_MS = 1500;
 
 /** Default calibration offsets — all zeroed, range scale 1x. */
 

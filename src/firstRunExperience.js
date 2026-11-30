@@ -6,17 +6,19 @@ import { createSurfaceKeyboard } from './ui/surfaceKeyboard.js';
 // would spend optional API quotas, surprise returning operators, and fight share
 // links. A new visitor instead gets one compact, explicit choice after startup.
 //
-// SHOW POLICY (owner ruling, 2026-08-23). The launcher is NOT one-shot. A new
-// operator needs the map explained more than once, so it returns every fresh
-// browser session until they say otherwise:
+// SHOW POLICY (owner ruling, 2026-11-29). The launcher no longer opens by
+// itself, not even at the very first start. It stays in the product and opens
+// only when the address asks for it with `?welcome=1`:
 //
 //   - a share link never sees it — its author already chose the experience;
-//   - `?welcome=0` suppresses, `?welcome=1` replays (it outranks BOTH the
-//     session flag and the durable one, so support can always demo it);
-//   - ticking "Don't show this again" writes the DURABLE suppression — that
-//     tick is the only thing that stops it coming back;
-//   - any other close (a mission, Explore manually, ESC) writes only the
-//     SESSION flag, so it stays gone for this tab and returns next session.
+//   - `?welcome=1` opens it (it outranks BOTH the session flag and the
+//     durable one, so support can always demo it); `?welcome=0` and an
+//     embedded globe keep it shut even then;
+//   - without `?welcome=1` every start is the start of someone who ticked
+//     "Don't show this again": no card, the same defaults;
+//   - once it is open, ticking "Don't show this again" still writes the
+//     DURABLE suppression and any other close (a mission, Explore manually,
+//     ESC) writes only the SESSION flag; they no longer change when it opens.
 //
 // Choosing a mission is deliberately NOT durable suppression: picking a mission
 // is enthusiasm, not "never show me this again".
@@ -95,7 +97,7 @@ export const FIRST_RUN_MISSIONS = Object.freeze({
     // promises both, so it turns on both, and the subcopy in index.html says so.
     //
     // Keyless, FIRMS says so: its layer row reads
-    // "UNAVAILABLE · NASA FIRMS · LIVE · KEY REQUIRED", the global status chip
+    // "NASA FIRMS · LIVE · KEY REQUIRED", the global status chip
     // ends KEY REQUIRED (src/loadingFeedback.js), and the quakes half of the
     // tile still delivers in full.
     layerIds: Object.freeze(['earthquakes', 'local-firms']),
@@ -131,16 +133,7 @@ function resolveStore(kind, injected) {
       ? globalThis.sessionStorage
       : globalThis.localStorage;
   } catch {
-    // Privacy-restricted storage should not make first launch silent.
-    return null;
-  }
-}
-
-/** Read one key, treating every failure as "nothing stored". */
-function readStored(kind, injected, key) {
-  try {
-    return resolveStore(kind, injected)?.getItem?.(key) ?? null;
-  } catch {
+    // Privacy-restricted storage must not throw out of here.
     return null;
   }
 }
@@ -179,17 +172,23 @@ function removeStored(kind, injected, key) {
 
 /**
  * Decide whether the launcher belongs in this page load.
+ *
+ * The rule: true only when the address says `welcome=1` (and it is not a
+ * share link, not `welcome=0` and not an embedded globe). In every other case
+ * false, a fresh start included, so the card never opens by itself. Stored
+ * suppression and session dismissal are not read any more: without
+ * `welcome=1` the answer is already false, and `welcome=1` outranks them.
  * @param {object} input
  * @param {boolean} [input.hasShareState]
- * @param {{getItem: Function}|null} [input.storage] Durable (localStorage).
- * @param {{getItem: Function}|null} [input.sessionStorageRef] Per-session.
+ * @param {{getItem: Function}|null} [input.storage] Durable (localStorage);
+ *   accepted for callers, not read.
+ * @param {{getItem: Function}|null} [input.sessionStorageRef] Per-session;
+ *   accepted for callers, not read.
  * @param {{search?: string}|null} [input.location]
  * @returns {boolean}
  */
 export function shouldShowFirstRun({
   hasShareState = false,
-  storage,
-  sessionStorageRef,
   location = globalThis.location,
 } = {}) {
   if (hasShareState) return false;
@@ -198,16 +197,8 @@ export function shouldShowFirstRun({
   // An embedded globe never shows the welcome launcher.
   if (params.get('embed') === '1' || globalThis.GEV_EMBED_INLINE === true)
     return false;
-  // The demo/support escape hatch outranks both suppressions on purpose.
-  if (params.get('welcome') === '1') return true;
-  if (readStored('local', storage, FIRST_RUN_STORAGE_KEY) === 'suppressed')
-    return false;
-  if (
-    readStored('session', sessionStorageRef, FIRST_RUN_SESSION_KEY) ===
-    'dismissed'
-  )
-    return false;
-  return true;
+  // Only the demo/support switch opens it; it outranks both suppressions.
+  return params.get('welcome') === '1';
 }
 
 /**
@@ -437,6 +428,11 @@ export function initFirstRunExperience({
     // Return the keyboard where it was, not to a node that is being removed —
     // but never when yielding, because the surface taking over owns focus now.
     keyboard.deactivate({ restoreFocus });
+    // Focus with nowhere to return (a fresh page load: the body cannot take
+    // it) must not stay on a card about to be aria-hidden; Chrome blocks that
+    // with a console warning.
+    if (root.contains(documentRef.activeElement))
+      documentRef.activeElement.blur?.();
   };
 
   const setBusy = (next, choice = '') => {

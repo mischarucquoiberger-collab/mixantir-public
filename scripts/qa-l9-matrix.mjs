@@ -1067,7 +1067,7 @@ const BROWSER_CHECKS = [
   ['C5', 'Satellites layer propagates the live catalog'],
   ['C6', 'Earthquakes layer populates'],
   ['C7', 'CCTV layer populates and its frame loop is healthy'],
-  ['C8', 'Vessels: live rows when keyed, honest UNAVAILABLE when not'],
+  ['C8', 'Vessels: live rows when keyed, honest KEY REQUIRED when not'],
   ['C9', 'Fires: live cells when keyed, honest KEY REQUIRED when not'],
   ['C10', 'Traffic: LIVE mode when keyed, clearly-labelled SIMULATION when not'],
   ['C11', 'Bundled layers render: datacenters, dams, submarine cables, installations'],
@@ -1537,12 +1537,14 @@ async function runBrowserGroup(record) {
     if (!chip) return fail('no [data-layer-id="ais-live-vessels"] row in the DOM — cannot read the surfaced feed state');
 
     if (env.keys.AIS === false) {
-      const surfaced = chip.feedState === 'unavailable' && /UNAVAILABLE/i.test(chip.text);
+      // A layer that only waits for its key reads KEY REQUIRED (amber). The
+      // app shows exactly that for keyless vessels, so nothing else passes.
+      const surfaced = chip.feedState === 'key-required' && /KEY REQUIRED/i.test(chip.text);
       if (!surfaced) {
-        return fail(`keyless vessels did not SURFACE the unavailable state: chip="${chip.text}" feedState=${chip.feedState} (stats: status=${s.status} error=${s.error}) — a silently empty layer is the failure mode this check exists for`);
+        return fail(`keyless vessels did not SURFACE the key-required state: chip="${chip.text}" feedState=${chip.feedState} (stats: status=${s.status} error=${s.error}) — a silently empty layer is the failure mode this check exists for`);
       }
-      if (s.count > 0) return fail(`chip says UNAVAILABLE but the layer reports ${s.count} vessels`);
-      return pass(`keyless and honest: chip="${chip.text}" feedState=unavailable, stats.status=${s.status}, error="${String(s.error || '').slice(0, 40)}", count=0`);
+      if (s.count > 0) return fail(`chip says ${chip.text} (feedState=${chip.feedState}) but the layer reports ${s.count} vessels`);
+      return pass(`keyless and honest: chip="${chip.text}" feedState=${chip.feedState}, stats.status=${s.status}, error="${String(s.error || '').slice(0, 40)}", count=0`);
     }
     // getStats().status is ONLY ever 'unavailable' or undefined; the feed state
     // rides on transportStatus (src/data/aisLiveVessels.js:646-668). And cached

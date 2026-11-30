@@ -1,0 +1,26 @@
+<!doctype html>
+<!--
+  The app's host for the owner's Jarvis orb core (SPEC 27.3.2).
+  src/jarvis/orbFrame.js loads this file into an inert frame. It holds only
+  what his core (js/main.js) uses: #scene (the canvas), #orb-slot (where the
+  orb stands; host.js places it) and #poster (shown when the orb cannot run).
+  No inline script, style or import map: the app's content security policy
+  forbids them, and the snapshot's imports are absolute paths
+  (scripts/sync-jarvis.mjs).
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Jarvis orb</title>
+    <link rel="stylesheet" href="host.css" />
+    <script type="module" src="host.js"></script>
+  </head>
+  <body>
+    <canvas class="scene" id="scene" aria-hidden="true"></canvas>
+    <div class="orb-slot" id="orb-slot">
+      <img class="poster" id="poster" alt="" hidden />
+    </div>
+  </body>
+</html>

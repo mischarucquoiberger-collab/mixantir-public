@@ -448,6 +448,47 @@
   letter-spacing: 0.035rem;
 }
 
+/* A missing server key is a setup note, not a system error: the tray and the
+   control read in the panel's amber guidance colour instead of red. */
+#command-dock .gev-voice-error-tray[data-kind='key'] {
+  border-color: rgba(255, 190, 82, 0.5);
+  background: rgba(34, 26, 10, 0.96);
+  box-shadow:
+    0 0.9rem 2.2rem rgba(0, 0, 0, 0.62),
+    0 0 1.4rem rgba(255, 190, 82, 0.08);
+}
+
+#command-dock .gev-voice-error-tray[data-kind='key'] .gev-voice-error-header {
+  color: #ffd27a;
+}
+
+#command-dock .gev-voice-error-tray[data-kind='key'] .gev-voice-error-dismiss {
+  color: rgba(255, 236, 205, 0.72);
+  border-color: rgba(255, 210, 122, 0.32);
+}
+
+#command-dock
+  #gev-voice-control[data-status='error']:has(
+    .gev-voice-error-tray[data-kind='key']
+  ) {
+  border-color: rgba(255, 190, 82, 0.58);
+}
+
+#command-dock
+  #gev-voice-control[data-status='error']:has(
+    .gev-voice-error-tray[data-kind='key']
+  )
+  #gev-voice-detail {
+  color: #ffd27a;
+}
+
+#gev-voice-control[data-status='error']:has(
+    .gev-voice-error-tray[data-kind='key']
+  )
+  #gev-voice-status {
+  color: #ffd27a;
+}
+
 /* From 1200px the attribution row sits on the bottom edge, on the Power Up
    baseline, below the raised command dock (command-dock.css). It stops 26rem
    short of the right edge, clear of the corner row (Power Up and the language
@@ -535,7 +576,9 @@ body:not(.ui-clean-view):not(.recording-mode):has(
 body:not(.mobile-shell):not(.cockpit-mode):not(.scene-playback-mode):not(
     .ui-clean-view
   ):not(.recording-mode):where(
-    :has(#gev-omnibar):has(#command-dock > #gev-voice-control)
+    :has(#gev-omnibar, #command-dock > .jarvis-dock):has(
+      #command-dock > #gev-voice-control
+    )
   )
   #cesium-credits
   .cesium-widget-credits {
@@ -550,7 +593,9 @@ html[dir='rtl']
   body:not(.mobile-shell):not(.cockpit-mode):not(.scene-playback-mode):not(
     .ui-clean-view
   ):not(.recording-mode):not(.context-docked):where(
-    :has(#gev-omnibar):has(#command-dock > #gev-voice-control)
+    :has(#gev-omnibar, #command-dock > .jarvis-dock):has(
+      #command-dock > #gev-voice-control
+    )
   )
   #cesium-credits
   .cesium-widget-credits {

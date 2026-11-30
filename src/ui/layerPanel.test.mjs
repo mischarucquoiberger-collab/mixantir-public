@@ -509,3 +509,171 @@ test('a layer with no feed in view says why instead of "never"', async () => {
     setLocale('en');
   }
 });
+
+test('a lit layer waiting for its key reads KEY REQUIRED in the guidance colour', async () => {
+  const { presentLayerToggle, LayerPanel } = await import('./layerPanel.js');
+  const panel = LayerPanel.prototype;
+  const fires = {
+    id: 'local-firms',
+    name: 'FIRMS Active Fires',
+    source: 'NASA FIRMS · LIVE',
+    requiresKeyId: 'firms',
+    enabled: true,
+    stats: {
+      count: 0,
+      lastUpdate: null,
+      keyRequired: true,
+      error: 'KEY REQUIRED',
+      loadingLabel: 'KEY REQUIRED',
+      loading: false,
+    },
+  };
+  const toggle = presentLayerToggle(fires);
+  assert.equal(toggle.text, 'KEY REQUIRED');
+  assert.equal(toggle.feedState, 'key-required');
+  assert.equal(toggle.classes['feed-key-required'], true);
+  assert.equal(toggle.classes['feed-unavailable'], false);
+  assert.equal(toggle.ariaDisabled, false);
+  assert.equal(
+    toggle.title,
+    'Needs FIRMS_MAP_KEY — add it in Provider Settings',
+  );
+  assert.equal(
+    toggle.ariaLabel,
+    'Active Fires: KEY REQUIRED. Needs FIRMS_MAP_KEY — add it in Provider Settings',
+  );
+  assert.equal(panel._buildMetaText(fires), 'NASA FIRMS · LIVE · KEY REQUIRED');
+
+  const vessels = {
+    id: 'ais-live-vessels',
+    name: 'Live AIS Vessels',
+    source: 'Vessels',
+    requiresKeyId: 'aisstream',
+    enabled: true,
+    stats: {
+      count: 0,
+      keyRequired: true,
+      error: 'AISSTREAM_API_KEY not set',
+      status: 'unavailable',
+      transportStatus: 'missing-key',
+      source: 'Vessels',
+    },
+  };
+  const vesselToggle = presentLayerToggle(vessels);
+  assert.equal(vesselToggle.text, 'KEY REQUIRED');
+  assert.equal(vesselToggle.feedState, 'key-required');
+  assert.equal(
+    panel._buildMetaText(vessels),
+    'Vessels · AISSTREAM_API_KEY not set',
+  );
+});
+
+test('key guidance never hides an outage or a refused key', async () => {
+  const { presentLayerToggle, LayerPanel } = await import('./layerPanel.js');
+  const panel = LayerPanel.prototype;
+  const row = (stats, extra = {}) => ({
+    id: 'local-firms',
+    name: 'FIRMS Active Fires',
+    source: 'NASA FIRMS · LIVE',
+    requiresKeyId: 'firms',
+    enabled: true,
+    stats,
+    ...extra,
+  });
+
+  const outage = row({
+    count: 0,
+    keyRequired: false,
+    error: 'feed down',
+    status: 'unavailable',
+  });
+  assert.equal(presentLayerToggle(outage).text, 'UNAVAILABLE');
+  assert.equal(presentLayerToggle(outage).feedState, 'unavailable');
+  assert.ok(panel._buildMetaText(outage).startsWith('UNAVAILABLE · '));
+
+  const refused = row({
+    count: 0,
+    keyRequired: true,
+    keyRejected: true,
+    error: 'KEY REJECTED',
+    loadingLabel: 'KEY REJECTED',
+  });
+  const refusedToggle = presentLayerToggle(refused);
+  assert.equal(refusedToggle.text, 'UNAVAILABLE');
+  assert.equal(refusedToggle.feedState, 'unavailable');
+  assert.equal(refusedToggle.classes['feed-key-required'], false);
+  assert.ok(panel._buildMetaText(refused).startsWith('UNAVAILABLE · '));
+
+  const off = row(
+    { count: 0, keyRequired: true, error: 'KEY REQUIRED' },
+    { enabled: false },
+  );
+  assert.equal(presentLayerToggle(off).text, 'OFF');
+  assert.equal(presentLayerToggle(off).feedState, 'off');
+});
+
+test('the key-required chip has its own rules and the pinned width rule is untouched', () => {
+  const css = readFileSync(
+    new URL('./styles/radio.css', import.meta.url),
+    'utf8',
+  );
+  assert.match(
+    css,
+    /\.data-toggle-btn\.active\.feed-key-required\s*\{[^}]*color:\s*#ffd27a/,
+  );
+  assert.match(
+    css,
+    /\.data-toggle-btn\.feed-key-required\s*\{[^}]*min-width:\s*82px/,
+  );
+  assert.match(
+    css,
+    /\.data-toggle-btn\.feed-key-required\s*\{[^}]*white-space:\s*nowrap/,
+  );
+  // Two guarded lists name the chip (the "—" placeholder and the 72px
+  // width), plus the three rules of the wrapping row below.
+  assert.equal(
+    css.match(/html:not\(\[lang='en'\]\)[^{}]*\.feed-key-required[^{}]*\{/g)
+      ?.length,
+    5,
+  );
+});
+
+test('outside English a key chip wraps rather than break the layer name inside a word', () => {
+  const css = readFileSync(
+    new URL('./styles/radio.css', import.meta.url),
+    'utf8',
+  );
+  const norm = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+  const rules = [...norm(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(
+    ([, selector, body]) => ({ selector: selector.trim(), body }),
+  );
+  const rule = (selector) => rules.filter((r) => r.selector === selector);
+  const top = rule(
+    "html:not([lang='en']) .data-toggle-row:not(.data-toggle-row--count-line) .data-toggle-top:has(.data-toggle-btn.feed-key-required)",
+  );
+  assert.equal(top.length, 1);
+  // The chip column first gets its one-line width as long as the name keeps
+  // its longest word; only then does the chip give way and wrap.
+  assert.match(top[0].body, /display: grid;/);
+  assert.match(
+    top[0].body,
+    /grid-template-columns: minmax\(min-content, 1fr\) auto;/,
+  );
+  const chip = rule(
+    "html:not([lang='en']) .data-toggle-top:has(.data-toggle-btn.feed-key-required) .data-toggle-btn.feed-key-required",
+  );
+  assert.equal(chip.length, 1);
+  assert.match(chip[0].body, /white-space: normal;/);
+  assert.match(chip[0].body, /flex-shrink: 1;/);
+  // Hyphenation would let a fragment of the longest word be the minimum.
+  const name = rule(
+    "html:not([lang='en']) .data-toggle-top:has(.data-toggle-btn.feed-key-required) .data-name",
+  );
+  assert.equal(name.length, 1);
+  assert.match(name[0].body, /hyphens: manual;/);
+  // English keeps its one-line chip.
+  assert.match(
+    rule('.data-toggle-btn.feed-key-required')[0]?.body ?? '',
+    /white-space: nowrap;/,
+  );
+});

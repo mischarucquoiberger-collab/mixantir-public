@@ -17,6 +17,8 @@ import { useCctvStore } from '../../stores/cctv.js';
 import SpotConditions from './SpotConditions.vue';
 import { shownLayerName } from '../../layerNames.js';
 import { countryName, nearestCity } from '../../../data/wikidataCities.js';
+import { useJarvisStore } from '../../stores/jarvis.js';
+import { jarvisEnabled } from '../../../jarvis/enabled.js';
 
 // The Context panel's card for one thing on the map: what it is, its facts,
 // links, actions, and what else is near it. It reads from the entity card
@@ -27,6 +29,11 @@ const props = defineProps({
 });
 const store = useEntityCardStore();
 const { card, lost, tick, away, finding, located } = storeToRefs(store);
+// Jarvis (SPEC 24): while he is on, the ask button names him; while his
+// talk is mounted its question goes to his exchange (entityContextBridge.js
+// askChat).
+const jarvis = useJarvisStore();
+const jarvisOn = computed(() => jarvisEnabled() && jarvis.on);
 // Cameras carry only an id; the CCTV panel's store knows the picked one's name.
 const { frame: cctvFrame } = storeToRefs(useCctvStore());
 const shownTitle = computed(() => {
@@ -487,7 +494,7 @@ watch(
         </div>
         <!-- The chat bubble is no Material symbol the page loads, so it stays drawn. -->
         <UiButton class="entity-card__action entity-card__action--ask" @click="store.ask()">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>{{ t('Ask GEV about {name}', { name: shownTitle }) }}
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>{{ jarvisOn ? t('Ask Jarvis about {name}', { name: shownTitle }) : t('Ask Mixantir about {name}', { name: shownTitle }) }}
         </UiButton>
       </div>
 

@@ -13,6 +13,7 @@ import {
   OPENAI_REALTIME_TRANSCRIBE_MODEL_DEFAULT,
 } from './constants.js';
 import { realtimeInstructions } from './instructions.js';
+import { jarvisEnabled } from '../jarvis/persona.js';
 import { GEV_REALTIME_TOOLS, offeredTools } from './tools.js';
 import { chatSchema } from './chat.js';
 import { resolveOverpassUpstreams } from '../overpass/constants.js';
@@ -21,6 +22,7 @@ import {
   readCodexOAuthAccessToken,
   createCodexOAuthLogin,
 } from './codex-auth.js';
+import { isGeminiRequestOriginAllowed } from '../gemini/request.js';
 
 const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
@@ -321,7 +323,10 @@ function createRealtimeTokenHandler({
           },
           output: { voice },
         },
-        instructions: realtimeInstructions(annotationGuidance, { overpass }),
+        instructions: realtimeInstructions(annotationGuidance, {
+          overpass,
+          jarvis: jarvisEnabled(environment),
+        }),
         tools: realtimeSessionTools(tools, { overpass }),
         tool_choice: 'auto',
       },
@@ -385,9 +390,64 @@ function createRealtimeTokenHandler({
   };
 }
 
+/**
+ * `/api/voice/status`: whether each voice/chat provider's routes would refuse
+ * for a missing key, so the page need not send a request it would be refused
+ * (a refused request is a console error). Answers 200 `{ openai, gemini }`
+ * with booleans only, never a key or part of one. `openai` is false exactly
+ * when `/api/realtime/token` (API-key mode) and `/api/openai/chat` answer
+ * `API_KEY_MISSING`: no key while GEV_PREFER_CODEX_OAUTH does not pin ChatGPT
+ * OAuth (pinned or invalid, those routes refuse otherwise, as before).
+ * `gemini` is false exactly when `/api/gemini/token` and `/api/gemini/chat`
+ * do. Mounted behind the token route's cross-site gate; this handler adds the
+ * chat routes' own check (an allowed Host and a same-origin `Origin`, which a
+ * browser sends with POST), so it is never easier to reach than either.
+ */
+function createVoiceKeyStatusHandler({
+  resolveApiKey = () => process.env.OPENAI_API_KEY,
+  resolveGeminiApiKey = () => process.env.GEMINI_API_KEY,
+  environment = process.env,
+  resolveHost = () => process.env.HOST,
+  resolveAllowedHosts = () => process.env.GEV_ALLOWED_HOSTS,
+} = {}) {
+  return (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (req.method !== 'POST') {
+      res.statusCode = 405;
+      res.setHeader('Allow', 'POST');
+      res.end(JSON.stringify({ error: 'Method not allowed' }));
+      return;
+    }
+    if (
+      !isGeminiRequestOriginAllowed(req, resolveHost(), resolveAllowedHosts())
+    ) {
+      res.statusCode = 403;
+      res.end(JSON.stringify({ error: 'Same-origin app requests only' }));
+      return;
+    }
+    let oauthPinned;
+    try {
+      oauthPinned = preferCodexOAuth(environment);
+    } catch {
+      // The routes refuse an invalid setting with its own message.
+      oauthPinned = true;
+    }
+    res.statusCode = 200;
+    res.end(
+      JSON.stringify({
+        openai: oauthPinned || Boolean(resolveApiKey()),
+        gemini: Boolean(String(resolveGeminiApiKey() || '').trim()),
+      }),
+    );
+  };
+}
+
 export {
   createRealtimeOAuthLoginHandler,
   createRealtimeOAuthStatusHandler,
   createRealtimeTokenHandler,
+  createVoiceKeyStatusHandler,
   realtimeSessionTools,
 };

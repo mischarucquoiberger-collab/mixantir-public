@@ -76,13 +76,20 @@ export function allocationTestArgs(file) {
 export const UNIT_TEST_NODE_FLAGS = Object.freeze([
   // Single-file components compile on import.
   '--import=./build/registerVue.js',
+  // A fetch to a paid vendor's host throws (scripts/test-no-spend.mjs).
+  '--import=./scripts/test-no-spend.mjs',
 ]);
+
+/** The environment of every unit-test process: the caller's, unable to spend. */
+export function unitTestEnvironment(environment = process.env) {
+  return { ...environment, MIXANTIR_NO_SPEND: '1' };
+}
 
 function runTests(args) {
   const result = spawnSync(process.execPath, [...UNIT_TEST_NODE_FLAGS, ...args], {
     cwd: process.cwd(),
     stdio: 'inherit',
-    env: process.env,
+    env: unitTestEnvironment(),
   });
   if (result.error) throw result.error;
   return result.status ?? 1;

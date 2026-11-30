@@ -1,0 +1,28 @@
+{
+  "name": "gods-eye-view-desktop",
+  "productName": "Mixantir",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mac desktop shell for Mixantir, which is based on God's Eye View. Runs the project's own dev server.",
+  "author": "God's Eye View contributors",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\"",
+    "prestart": "node scripts/prepare-build.mjs",
+    "start": "ELECTRON_DISABLE_SECURITY_WARNINGS=true electron .",
+    "prebuild": "node scripts/prepare-build.mjs",
+    "build": "CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac --arm64 --config electron-builder.yml",
+    "verify": "node scripts/verify-bundle.mjs",
+    "scan-secrets": "node scripts/scan-secrets.mjs",
+    "e2e": "node scripts/e2e.mjs",
+    "install-app": "node scripts/install-app.mjs",
+    "e2e:finder": "node scripts/e2e.mjs --app installed --only finder",
+    "format:check": "node ../node_modules/prettier/bin/prettier.cjs --check \"src/**/*.{js,mjs,cjs,css,html}\" \"test/**/*.js\" \"scripts/**/*.mjs\""
+  },
+  "devDependencies": {
+    "electron": "45.4.1",
+    "electron-builder": "26.18.1"
+  }
+}

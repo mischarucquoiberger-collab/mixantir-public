@@ -1,7 +1,7 @@
 import { h, render as renderVue } from 'vue';
 import LayerRows from './layerPanel/LayerRows.vue';
-import { layerFeedState } from '../data/feedState.js';
-export { layerFeedState } from '../data/feedState.js';
+import { layerAwaitsKey, layerFeedState } from '../data/feedState.js';
+export { layerAwaitsKey, layerFeedState } from '../data/feedState.js';
 import { GUIDANCE_STATUSES } from '../loadingFeedback.js';
 import { keyGuidanceText, keyRequirementText } from './keyGuidance.js';
 import {
@@ -35,6 +35,7 @@ const FEED_STATE_LABEL_KEYS = Object.freeze({
   partial: msg('PARTIAL'),
   fallback: msg('FALLBACK'),
   unavailable: msg('UNAVAILABLE'),
+  'key-required': msg('KEY REQUIRED'),
 });
 
 function lifecycleStateLabel(lifecycleState) {
@@ -215,7 +216,9 @@ export function presentLayerToggle(layer) {
   const feedState = unavailable
     ? 'unavailable'
     : layer.enabled
-      ? layerFeedState(layer.stats)
+      ? layerAwaitsKey(layer)
+        ? 'key-required'
+        : layerFeedState(layer.stats)
       : 'off';
   const transitioning =
     layer.lifecycleState === 'enabling' || layer.lifecycleState === 'disabling';
@@ -729,6 +732,14 @@ export class LayerPanel {
         'UNCERTAIN · {source} · lifecycle state requires reconciliation',
         { source },
       );
+    }
+    // Waiting for its key is guidance: the row names the layer's own note,
+    // without the UNAVAILABLE prefix of a fault.
+    if (layerAwaitsKey(layer)) {
+      return t('{source} · {loadingLabel}', {
+        source,
+        loadingLabel: translateFeedError(stats.error) || t('KEY REQUIRED'),
+      });
     }
     const presentedError = translateFeedError(
       stats.error || stats.lastError || stats.managerRefreshError,

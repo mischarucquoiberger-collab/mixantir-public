@@ -484,7 +484,12 @@ function readMarkup(file) {
 // Text that never reaches the page as UI: tool results and descriptions for
 // AI clients (MCP and the voice model).
 // The conformance suite's check titles are developer output, not UI.
-const NOT_UI = [/^src\/tools\//, /^src\/render\/conformance\//];
+// The owner's JARVIS talk modules, copied byte for byte by scripts/sync-jarvis.mjs: their words are his WORDS, which the host takes from the catalogs (SPEC 27.4.5).
+const NOT_UI = [
+  /^src\/tools\//,
+  /^src\/render\/conformance\//,
+  /^src\/jarvis\/snapshot\//,
+];
 
 function sourceFiles() {
   return trackedFiles(

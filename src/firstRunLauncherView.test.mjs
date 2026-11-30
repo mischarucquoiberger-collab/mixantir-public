@@ -13,7 +13,13 @@ import {
 } from './firstRunExperience.js';
 import { useFirstRunStore } from './ui/stores/firstRun.js';
 import { useStoriesStore } from './ui/stores/stories.js';
+import { useJarvisStore } from './ui/stores/jarvis.js';
 import WelcomeView from './ui/views/WelcomeView.vue';
+import { setStoriesEnabledForTests } from './stories/enabled.js';
+
+// Stories is switched off in the app (src/stories/enabled.js); these tests
+// cover its welcome card and scene buttons with the switch on.
+setStoriesEnabledForTests(true);
 
 function memoryStorage(key, { refuse = false } = {}) {
   const values = new Map();
@@ -38,12 +44,15 @@ async function launch(
     styleManager = {},
     dataManager = { setEnabled: async () => true },
     refuse = false,
+    withOpener = true,
   } = {},
 ) {
   document.body.replaceChildren();
-  // Where focus was before the launcher opened.
+  // Where focus was before the launcher opened (on a fresh page load:
+  // nowhere, the page body).
   const opener = document.body.appendChild(document.createElement('button'));
-  opener.focus();
+  if (withOpener) opener.focus();
+  else document.activeElement?.blur?.();
   const frames = [];
   const previousFrame = globalThis.requestAnimationFrame;
   globalThis.requestAnimationFrame = (callback) => frames.push(callback);
@@ -59,7 +68,8 @@ async function launch(
     documentRef: document,
     storage,
     sessionStorageRef,
-    location: { search: '' },
+    // The card opens only when asked for.
+    location: { search: '?welcome=1' },
     store,
   });
   t.after(() => {
@@ -102,6 +112,48 @@ async function settle(frames) {
   }
   await nextTick();
 }
+
+test('a fresh start removes the card exactly as a ticked "Don\'t show this again" does', async () => {
+  const start = async (storage) => {
+    document.body.replaceChildren();
+    const pinia = createPinia();
+    const store = useFirstRunStore(pinia);
+    const app = createApp(WelcomeView).use(pinia);
+    app.mount(document.body.appendChild(document.createElement('div')));
+    const launcher = initFirstRunExperience({
+      styleManager: {},
+      documentRef: document,
+      storage,
+      sessionStorageRef: memoryStorage(FIRST_RUN_SESSION_KEY),
+      location: { search: '' },
+      store,
+    });
+    await nextTick();
+    const result = {
+      launcher,
+      presented: { ...store.launcher },
+      card: document.getElementById('first-run-launcher'),
+      controls: store.controls,
+    };
+    app.unmount();
+    return result;
+  };
+  const fresh = await start(memoryStorage(FIRST_RUN_STORAGE_KEY));
+  const ticked = memoryStorage(FIRST_RUN_STORAGE_KEY);
+  ticked.setItem(FIRST_RUN_STORAGE_KEY, 'suppressed');
+  const suppressed = await start(ticked);
+  for (const [name, run] of [
+    ['fresh', fresh],
+    ['suppressed', suppressed],
+  ]) {
+    assert.equal(run.launcher, null, name);
+    assert.equal(run.presented.removed, true, name);
+    assert.equal(run.presented.visible, false, name);
+    assert.equal(run.card, null, `${name}: no card in the page`);
+    assert.equal(run.controls, null, name);
+  }
+  assert.deepEqual(fresh.presented, suppressed.presented);
+});
 
 test('the card is hidden until initialized, then revealed with its copy', async (t) => {
   document.body.replaceChildren();
@@ -433,4 +485,80 @@ test('ESC closes the card, returns focus, and removes it without a transition', 
   t.mock.timers.tick(400);
   await nextTick();
   assert.equal(document.getElementById('first-run-launcher') === null, true);
+});
+
+test('ESC on a fresh page load takes focus off the card before hiding it', async (t) => {
+  // Nothing had focus when the card opened, and the page body cannot take it
+  // back: focus left on the card would sit under aria-hidden, which Chrome
+  // blocks with a console warning. As in Chrome, body.focus() does nothing
+  // (the DOM shim would move focus there).
+  const bodyFocus = Object.getOwnPropertyDescriptor(document.body, 'focus');
+  document.body.focus = () => {};
+  t.after(() => {
+    if (bodyFocus) Object.defineProperty(document.body, 'focus', bodyFocus);
+    else delete document.body.focus;
+  });
+  const { root } = await launch(t, { withOpener: false });
+  assert.ok(root.contains(document.activeElement), 'the launcher took focus');
+  document.activeElement.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  );
+  await nextTick();
+  assert.equal(root.getAttribute('aria-hidden'), 'true');
+  assert.equal(
+    root.contains(document.activeElement),
+    false,
+    'no focus inside the hidden card',
+  );
+});
+
+// With Jarvis on in the desktop layout his talk has the old bar's place, so
+// the search tip names him and his three ways in; with Jarvis off and in the
+// phone layout (no talk: the old bar stays) it keeps the search bar.
+test('the search tip asks Jarvis only where his talk replaces the bar', async (t) => {
+  const { root, frames, pinia } = await launch(t);
+  await move(root, frames);
+  await move(root, frames);
+  const tip = () => {
+    const li = root.querySelector('.first-run-tip--search');
+    return [
+      li.querySelector('strong').textContent,
+      li.querySelector('small').textContent,
+    ];
+  };
+  assert.deepEqual(
+    tip(),
+    ['Search places', 'Type a place into the search bar.'],
+    'Jarvis off',
+  );
+  const jarvis = useJarvisStore(pinia);
+  jarvis.setPhase('waiting');
+  jarvis.setTalk('pending');
+  await nextTick();
+  assert.deepEqual(
+    tip(),
+    ['Ask Jarvis', 'Press the orb, ⌘K or / and type a place.'],
+    'his talk on its way',
+  );
+  jarvis.setTalk('mounted');
+  await nextTick();
+  assert.deepEqual(
+    tip(),
+    ['Ask Jarvis', 'Press the orb, ⌘K or / and type a place.'],
+    'his talk mounted',
+  );
+  jarvis.setTalk('none');
+  await nextTick();
+  assert.deepEqual(
+    tip(),
+    ['Search places', 'Type a place into the search bar.'],
+    'the phone layout',
+  );
+  jarvis.setTalk('failed');
+  await nextTick();
+  assert.deepEqual(
+    tip(),
+    ['Search places', 'Type a place into the search bar.'],
+    'the last resort',
+  );
 });

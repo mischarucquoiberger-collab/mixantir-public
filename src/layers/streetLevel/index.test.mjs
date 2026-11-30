@@ -108,6 +108,7 @@ test('coverage asks for no tiles before the key status is known, and none withou
       );
       assert.equal(layer.getUIState().keyRequired, true);
       assert.equal(layer.getUIState().keyRejected, false);
+      assert.equal(layer.getStats().keyRejected, false);
     }
     layer.destroy();
   }
@@ -185,6 +186,7 @@ test('a rejected key gates the layer as KEY REJECTED until it goes off', async (
   const stats = layer.getStats();
   assert.equal(stats.keyRequired, true);
   assert.equal(stats.loadingLabel, 'KEY REJECTED');
+  assert.equal(stats.keyRejected, true);
   assert.match(stats.error, /rejected MAPILLARY_CLIENT_TOKEN/);
   const ui = layer.getUIState();
   assert.deepEqual([ui.keyRequired, ui.keyRejected], [true, true]);

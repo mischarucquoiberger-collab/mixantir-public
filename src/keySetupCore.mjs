@@ -1,7 +1,8 @@
 /**
  * Key setup ("POWER UP") — the pure core.
  *
- * One registry and pure functions; it imports only the proxy-header check
+ * Two registries (the provider keys and the camera source keys) and pure
+ * functions; it imports only the proxy-header check
  * shared with the other local gates (localRequestGate.mjs) and the msg()
  * marker (src/i18n/marker.js). The dev server's
  * /api/setup endpoints (vite.config.js) and the in-app panel (keySetup.js)
@@ -154,6 +155,143 @@ export const KEY_SETUP_KEYS = Object.freeze([
     getUrl: 'https://thespacedevs.com/supportus',
     envVars: Object.freeze(['LL2_API_TOKEN']),
     tier: 'paid',
+  }),
+]);
+
+/**
+ * Camera source keys, one per keyed camera pack of the camera server
+ * (server/providers/cctv/catalog.js LIVE_PACKS and statePacks.js), in the
+ * pack table's order. A second registry on purpose: KEY_SETUP_KEYS keeps its
+ * meaning for the POWER UP chip's count, the QA harness and the docs, while
+ * these rows appear in the panel's CAMERA SOURCES section. Every key is free
+ * and stays on the server; `pack` is the pack's name in /api/cctv/status.
+ * Sign-up pages are the ones docs/CCTV-KEYED-PACKS.md (Ottawa:
+ * DATA_SOURCES.md) names.
+ */
+export const CAMERA_KEY_SETUP_KEYS = Object.freeze([
+  Object.freeze({
+    id: 'camera-tfl',
+    title: 'TRANSPORT FOR LONDON', // i18n-ignore: agency name
+    unlocks: msg(
+      'Every London JamCam traffic camera (without a key: the nearest 250)',
+    ),
+    getUrl: 'https://api-portal.tfl.gov.uk/',
+    envVars: Object.freeze(['TFL_APP_KEY']),
+    tier: 'free',
+    pack: 'tfl',
+  }),
+  Object.freeze({
+    id: 'camera-ontario',
+    title: 'ONTARIO 511', // i18n-ignore: agency name
+    unlocks: msg('Live traffic cameras on Ontario’s highways'),
+    getUrl: 'https://511on.ca/developers/doc',
+    envVars: Object.freeze(['ONTARIO_511_API_KEY']),
+    tier: 'free',
+    pack: 'ontario',
+  }),
+  Object.freeze({
+    id: 'camera-ottawa',
+    title: 'CITY OF OTTAWA', // i18n-ignore: agency name
+    unlocks: msg('Live City of Ottawa traffic cameras'),
+    getUrl:
+      'https://traffic.ottawa.ca/en/traffic-map-data-lists-and-resources/about-the-data',
+    envVars: Object.freeze(['OTTAWA_CAMERA_CERTIFICATE']),
+    tier: 'free',
+    pack: 'ottawa',
+  }),
+  Object.freeze({
+    id: 'camera-wsdot',
+    title: 'WSDOT', // i18n-ignore: agency name
+    unlocks: msg(
+      'Every Washington State highway camera (without a key: the nearest 250)',
+    ),
+    getUrl: 'https://wsdot.wa.gov/traffic/api/',
+    envVars: Object.freeze(['WSDOT_API_KEY']),
+    tier: 'free',
+    pack: 'wsdot',
+  }),
+  Object.freeze({
+    id: 'camera-ohio',
+    title: 'OHGO', // i18n-ignore: agency name
+    unlocks: msg('Live traffic cameras across Ohio'),
+    getUrl: 'https://publicapi.ohgo.com/accounts/registration',
+    envVars: Object.freeze(['OHGO_API_KEY']),
+    tier: 'free',
+    pack: 'ohio',
+  }),
+  Object.freeze({
+    id: 'camera-north-carolina',
+    title: 'DRIVENC', // i18n-ignore: agency name
+    unlocks: msg('Live traffic cameras across North Carolina'),
+    getUrl: 'https://www.drivenc.gov/developers/doc',
+    envVars: Object.freeze(['DRIVENC_API_KEY']),
+    tier: 'free',
+    pack: 'north-carolina',
+  }),
+  Object.freeze({
+    id: 'camera-idaho',
+    title: 'IDAHO 511', // i18n-ignore: agency name
+    unlocks: msg('Live traffic cameras across Idaho'),
+    getUrl: 'https://511.idaho.gov/developers/doc',
+    envVars: Object.freeze(['IDAHO_511_API_KEY']),
+    tier: 'free',
+    pack: 'idaho',
+  }),
+  Object.freeze({
+    id: 'camera-georgia',
+    title: '511GA', // i18n-ignore: agency name
+    unlocks: msg('Live traffic cameras across the US state of Georgia'),
+    getUrl: 'https://511ga.org/developers/doc',
+    envVars: Object.freeze(['GA511_API_KEY']),
+    tier: 'free',
+    pack: 'georgia',
+  }),
+  Object.freeze({
+    id: 'camera-utah',
+    title: 'UDOT TRAFFIC', // i18n-ignore: agency name
+    unlocks: msg('Live traffic cameras across Utah'),
+    getUrl: 'https://udottraffic.utah.gov/developers/doc',
+    envVars: Object.freeze(['UDOT_API_KEY']),
+    tier: 'free',
+    pack: 'utah',
+  }),
+  Object.freeze({
+    id: 'camera-arizona',
+    title: 'AZ511', // i18n-ignore: agency name
+    unlocks: msg('Live traffic cameras across Arizona'),
+    getUrl: 'https://www.az511.com/developers/doc',
+    envVars: Object.freeze(['AZ511_API_KEY']),
+    tier: 'free',
+    pack: 'arizona',
+  }),
+  Object.freeze({
+    id: 'camera-nevada',
+    title: 'NEVADA 511', // i18n-ignore: agency name
+    unlocks: msg('Live traffic cameras across Nevada'),
+    getUrl: 'https://www.nvroads.com/developers/doc',
+    envVars: Object.freeze(['NEVADA_511_API_KEY']),
+    tier: 'free',
+    pack: 'nevada',
+  }),
+  Object.freeze({
+    id: 'camera-louisiana',
+    title: '511LA', // i18n-ignore: agency name
+    unlocks: msg('Live traffic cameras across Louisiana'),
+    getUrl: 'https://www.511la.org/developers/doc',
+    envVars: Object.freeze(['LA511_API_KEY']),
+    tier: 'free',
+    pack: 'louisiana',
+  }),
+  Object.freeze({
+    id: 'camera-oregon',
+    title: 'ODOT TRIPCHECK', // i18n-ignore: agency name
+    unlocks: msg(
+      'Live Oregon traffic cameras straight from ODOT (the saved Oregon cameras show without a key)',
+    ),
+    getUrl: 'https://apiportal.odot.state.or.us/signup',
+    envVars: Object.freeze(['ODOT_TRIPCHECK_API_KEY']),
+    tier: 'free',
+    pack: 'oregon',
   }),
 ]);
 
@@ -417,10 +555,13 @@ export function admitKeySetupRequest({
   return { ok: true };
 }
 
-/** @returns {Set<string>} every env var the panel is allowed to write. */
+/**
+ * @returns {Set<string>} every env var the panel is allowed to write: the
+ *   provider keys and the camera source keys.
+ */
 export function knownKeySetupEnvVars() {
   const names = new Set();
-  for (const entry of KEY_SETUP_KEYS) {
+  for (const entry of [...KEY_SETUP_KEYS, ...CAMERA_KEY_SETUP_KEYS]) {
     for (const envVar of entry.envVars) names.add(envVar);
   }
   return names;
@@ -489,10 +630,15 @@ export function isKeySetupExternallyManaged({
  * Build the status payload the panel renders from: the registry, plus
  * per-entry `set` resolved against the given environment. It never includes
  * a value, suffix, or other credential material.
+ *
+ * `keys`, `setCount` and `total` cover KEY_SETUP_KEYS alone (the POWER UP
+ * chip counts those); `cameraKeys`, `cameraSetCount` and `cameraTotal` are
+ * the camera source rows (CAMERA_KEY_SETUP_KEYS), the same row shape plus
+ * the camera pack's name.
  * @param {Record<string, string|undefined>} env e.g. process.env
  */
 export function keySetupStatus(env = {}) {
-  const keys = KEY_SETUP_KEYS.filter((entry) => !entry.hidden).map((entry) => {
+  const statusRow = (entry) => {
     const values = entry.envVars.map((name) => String(env[name] ?? '').trim());
     const set = values.every((value) => value.length > 0);
     return {
@@ -505,11 +651,19 @@ export function keySetupStatus(env = {}) {
       clientExposed: Boolean(entry.clientExposed),
       set,
     };
-  });
+  };
+  const keys = KEY_SETUP_KEYS.filter((entry) => !entry.hidden).map(statusRow);
+  const cameraKeys = CAMERA_KEY_SETUP_KEYS.map((entry) => ({
+    ...statusRow(entry),
+    pack: entry.pack,
+  }));
   return {
     keys,
     setCount: keys.filter((key) => key.set).length,
     total: keys.length,
+    cameraKeys,
+    cameraSetCount: cameraKeys.filter((key) => key.set).length,
+    cameraTotal: cameraKeys.length,
   };
 }
 

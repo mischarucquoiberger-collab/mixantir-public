@@ -148,7 +148,8 @@ test('vessels are asked for by the area in view, and again only when the view mo
   assert.deepEqual(asked.at(-1), { maxRows: 500 });
 });
 
-test('a source refusing for want of a key leaves the feed waiting for its key', async () => {
+test('a source refusing for want of a key leaves the feed waiting for its key', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
   const keyless = Object.assign(new Error('AISSTREAM_API_KEY not set'), {
     code: 'key-required',
   });
@@ -160,12 +161,14 @@ test('a source refusing for want of a key leaves the feed waiting for its key', 
   await probe.methods.update();
   assert.equal(probe.feed.transportStatus, 'missing-key');
   assert.equal(probe.feed.error, 'AISSTREAM_API_KEY not set');
+  assert.equal(warn.mock.callCount(), 0);
   const down = setup({
     getSnapshot: async () => {
       throw new Error('feed down');
     },
   });
   await down.methods.update();
+  assert.equal(warn.mock.callCount(), 1);
   assert.notEqual(down.feed.transportStatus, 'missing-key');
 });
 

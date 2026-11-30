@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Logo gaze check</title>
+<style>
+  body { margin: 0; background: #0a0a0f; }
+  .brand-logo { aspect-ratio: 775 / 520; overflow: visible; pointer-events: none; display: block; width: 300px; position: absolute; left: 40px; top: 40px; }
+  .brand-logo > img, .brand-logo > svg { display: block; width: 100%; height: 100%; }
+  .stories { position: absolute; left: 400px; top: 60px; display: flex; gap: 20px; align-items: center; }
+  .eye { width: 160px; height: auto; }
+  .eye.small { width: 24px; }
+</style></head>
+<body>
+<span id="logo" class="brand-logo" data-logo-gaze data-logo-src="/tree/logo.svg"><img src="/tree/logo.svg" alt=""></span>
+<div class="stories" id="stories"></div>
+<script type="module">
+import { initLogoGaze } from '/src/logoGaze.js';
+import { GEV_LOGO_SYMBOL } from '/src/stories/gevLogo.js';
+// the stories pages: a hidden <svg> holding the symbol, then <use href="#gevLogo"> in 0 0 775 520 boxes
+const holder = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+holder.setAttribute('width', '0'); holder.setAttribute('height', '0'); holder.setAttribute('style', 'position:absolute'); holder.setAttribute('aria-hidden', 'true');
+holder.innerHTML = GEV_LOGO_SYMBOL;
+document.body.prepend(holder);
+document.getElementById('stories').innerHTML = '<svg class="eye" viewBox="0 0 775 520" aria-hidden="true"><use href="#gevLogo" /></svg><svg class="eye small" viewBox="0 0 775 520" aria-hidden="true"><use href="#gevLogo" /></svg>';
+const cleanup = initLogoGaze(document);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+window.__check = async () => {
+  for (let i = 0; i < 50 && !document.querySelector('#logo svg'); i++) await wait(50);
+  const svg = document.querySelector('#logo svg');
+  // logoGaze.js gives every inlined copy ids of its own (#globe-c1, #globe_cage-c1, ...)
+  const part = (name) => svg?.querySelector(`[id="${name}"], [id^="${name}-c"]`);
+  const before = { globe: part('globe')?.getAttribute('transform'), cage: part('globe_cage')?.getAttribute('transform') };
+  window.dispatchEvent(new PointerEvent('pointermove', { clientX: 900, clientY: 600, pointerType: 'mouse' }));
+  await wait(1500);
+  const after = { globe: part('globe')?.getAttribute('transform'), cage: part('globe_cage')?.getAttribute('transform') };
+  return { inlined: !!svg, title: svg?.querySelector('title') ? 'kept' : 'removed', ariaHidden: svg?.getAttribute('aria-hidden'), before, after,
+           symbolPaths: holder.querySelectorAll('symbol#gevLogo *').length };
+};
+window.__ready = true;
+</script>
+</body></html>

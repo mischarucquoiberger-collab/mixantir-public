@@ -87,6 +87,35 @@ function descriptorLabel(found, fallback) {
 }
 
 /**
+ * The hit of the item a picked part is drawn for, when the part's layer
+ * names one (its module's `pickedItemId`, such as a camera for one of its
+ * frustum lines or its picture plane): the part's hit, naming that item as
+ * the id it picks as (`meta.pick`). Null when the hit already names it, its
+ * layer is off or names nothing, or the item would be another layer's.
+ * @param {import('../render/contract/query').Hit} picked
+ * @param {object|null} dataManager
+ * @returns {import('../render/contract/query').Hit|null}
+ */
+function wholeItemHit(picked, dataManager) {
+  if (typeof picked.meta?.pick === 'string' && picked.meta.pick) return null;
+  const partId = resolvePickId(picked);
+  const layerId = partId ? findPickOwner(partId) : null;
+  if (!layerId) return null;
+  if (dataManager?.isEnabled && !dataManager.isEnabled(layerId)) return null;
+  let itemId = null;
+  try {
+    itemId =
+      dataManager?.layers?.get?.(layerId)?.module?.pickedItemId?.(partId) ??
+      null;
+  } catch {
+    itemId = null;
+  }
+  if (typeof itemId !== 'string' || !itemId || itemId === partId) return null;
+  if (findPickOwner(itemId) !== layerId) return null;
+  return { ...picked, meta: { ...picked.meta, pick: itemId } };
+}
+
+/**
  * @param {import('../render/contract/query').Hit|null} picked
  * @param {object} [options]
  * @param {object} [options.dataManager] Layer lifecycle (enabled state, modules).
@@ -96,6 +125,11 @@ export function resolvePickedContext(picked, { dataManager = null } = {}) {
   if (!picked || picked.surface) return null;
   const record = contextCarrierRecord(picked, dataManager);
   if (record) return fromRecord(record);
+
+  // A part its layer names an item for (a camera's frustum line or picture
+  // plane) is a pick of that item, as a click on the item itself is.
+  const whole = wholeItemHit(picked, dataManager);
+  if (whole) return resolvePickedContext(whole, { dataManager });
 
   // An item drawn in parts names the id its parts pick as (`meta.pick`:
   // a Street Level sequence), as the one primitive they were picked as.

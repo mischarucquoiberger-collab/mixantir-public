@@ -63,7 +63,10 @@ test('the complete Realtime tool payload pins the manifest-generated layer relea
     // The Cyber HUD layout leaves set_hud's layout enum (its sonar is a
     // visual style; set_cyber_sonar is excluded above).
     // The Space Missions panel adds one panel target.
-    '09abe70ef3a1fc4320e25cff997dd3b04db7e78ff31b8530e17bbbbb8156b4c6',
+    // The rename to Mixantir changes only the app's name in six descriptions
+    // (fly_to_location and its viewMode, set_layer_visibility,
+    // set_visual_style, get_entity_context, analyst_query).
+    '0cd6718a63e632e5d5fb0b9236cf548e54f1f0e8acf6af9529b76fb56587a4c8',
   );
 });
 

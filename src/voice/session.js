@@ -158,6 +158,11 @@ export function createVoiceSession({
       )
         return;
       const attempt = ++startAttempt;
+      // The app's own sound begins (not for a text chat): the opening's
+      // song, if it still plays on the web page, gives way to it
+      // (src/intro/director.js).
+      if (!options?.textOnly)
+        globalThis.dispatchEvent?.(new Event('gev:app-sound'));
       emit({ type: 'state', state: 'connecting' });
       if (disposed || attempt !== startAttempt) return;
       try {

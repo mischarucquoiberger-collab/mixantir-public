@@ -1,7 +1,30 @@
 import { createFrameRateMonitor } from './frameRateMonitor.js';
+import { startClickSound } from '../audio/clickSound.js';
+import { startMotionSound } from '../audio/motionSound.js';
+import { EXCLUSIVE_SURFACE_CLASSES } from '../exclusiveSurfaces.js';
+import { findCamera, findFrame } from '../render/rendererOf.js';
+import { useCameraWallStore } from './stores/cameraWall.js';
+import { useCctvTheaterStore } from './stores/cctvTheater.js';
 import { bindApplicationShortcuts } from './visualInput.js';
 import { useDisplayStore } from './stores/display.js';
 import { applicationPinia } from './vueRuntime.js';
+
+// Who owns the screen, as the camera wall reads it, the wall itself and the
+// camera theater (SPEC 25.2): the motion sounds keep quiet under any of them
+// (Jarvis's entrance, jarvis-mode, included). The click sound and the music
+// are not asked.
+const SOUND_SCREEN_OWNERS = Object.freeze([
+  ...EXCLUSIVE_SURFACE_CLASSES,
+  'stories-mode',
+  'jarvis-mode',
+]);
+export function screenOwnedForSound() {
+  const pinia = applicationPinia();
+  if (useCameraWallStore(pinia).view) return true;
+  if (useCctvTheaterStore(pinia).open) return true;
+  const classes = document.body?.classList;
+  return SOUND_SCREEN_OWNERS.some((name) => classes?.contains?.(name));
+}
 
 /** Own keyboard/display event subscriptions; settings remain with their state owners. */
 export class DisplayBindings {
@@ -46,6 +69,16 @@ export class DisplayBindings {
     const { cycleDetectionMode, isScopeMaskEnabled } = this.services;
     this._applicationShortcuts?.destroy();
     this._frameRateMonitor?.destroy();
+    this._stopClickSound?.();
+    this._stopClickSound = startClickSound();
+    this._stopMotionSound?.();
+    this._stopMotionSound = startMotionSound({
+      camera: () => findCamera(this.viewer),
+      frame: () => findFrame(this.viewer),
+      screenOwned: () => screenOwnedForSound(),
+      patrolling: () =>
+        useCameraWallStore(applicationPinia()).patrol?.running === true,
+    });
     this._frameRateMonitor = createFrameRateMonitor({
       viewer: this.viewer,
       documentRef: document,
@@ -205,6 +238,10 @@ export class DisplayBindings {
     this._applicationShortcuts = null;
     this._frameRateMonitor?.destroy();
     this._frameRateMonitor = null;
+    this._stopClickSound?.();
+    this._stopClickSound = null;
+    this._stopMotionSound?.();
+    this._stopMotionSound = null;
     this._detachDisplayControls?.();
     this._detachDisplayControls = null;
   }

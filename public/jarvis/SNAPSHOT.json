@@ -1,0 +1,907 @@
+{
+  "source": "JARVIS/public",
+  "time": "2026-11-30T20:26:00.152Z",
+  "mount": "/jarvis/",
+  "roots": {
+    "public/jarvis": "his orb page, served by the app (the frame loads it)",
+    "src/jarvis/snapshot": "his talk modules, bundled with the app: the import closure of shell/conversation.js, shell/gestures.js, shell/caption.js, shell/presenter.js, shell/listen.js"
+  },
+  "rules": {
+    "three": "bare \"three\" -> /jarvis/vendor/three/build/three.module.js",
+    "addons": "\"three/addons/\" -> /jarvis/vendor/three/examples/jsm/",
+    "paths": "/assets/, /vendor/, /js/, /css/ -> /jarvis/<root>/ (his js and css)",
+    "copy": "src/jarvis/snapshot/shell/: byte for byte",
+    "reexport": "src/jarvis/snapshot/mixantir/src/...: generated, re-exports the app's own src/... module"
+  },
+  "rewrites": {
+    "three": 13,
+    "addons": 4,
+    "paths": 7
+  },
+  "files": [
+    {
+      "root": "public/jarvis",
+      "path": "js/atmos.js",
+      "kind": "js",
+      "source": "938469f1c564a08b82956a7af271037eab74451b733f8025970db606629ebbc9",
+      "written": "0323530745a87da869df8af18004cad841493d367520a0bfe9c96c589bae6392",
+      "size": 6213,
+      "rewrites": {
+        "three": 1,
+        "addons": 0,
+        "paths": 1
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/bake.js",
+      "kind": "js",
+      "source": "b813f36b2aba2526cf5f9cdfe0b97c1abd570069be360675a97029af053c2492",
+      "written": "a7240d9e857b0d2aecfa2b21c1a4276f4c81425a9dd2ef98ca43c78c756370eb",
+      "size": 3857,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 1
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/chat.js",
+      "kind": "js",
+      "source": "b91f1c921e4ff94889b78d39477e260076f680e8ed921d6f2e360dc9923976c4",
+      "written": "b91f1c921e4ff94889b78d39477e260076f680e8ed921d6f2e360dc9923976c4",
+      "size": 10145,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/flight.js",
+      "kind": "js",
+      "source": "2798ead6fdc61f56229deb8075251f61b1f73b795a550fb002f5d3a2b63c7703",
+      "written": "6ffed3692f4cae98425be7ba14b3c70b2bb88915ff878284cffb1e18cd11cb62",
+      "size": 3452,
+      "rewrites": {
+        "three": 1,
+        "addons": 0,
+        "paths": 1
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/gimbal.js",
+      "kind": "js",
+      "source": "a9d3e78577b60e288c82c9f4dfc2c2a79782429181de59b5c2a10ad3084303d5",
+      "written": "a9d3e78577b60e288c82c9f4dfc2c2a79782429181de59b5c2a10ad3084303d5",
+      "size": 3982,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/grains.js",
+      "kind": "js",
+      "source": "947afcdc62b2c7d1e2bde689554e8d07785167b376c0e8a78a7fa8f9a6af22a2",
+      "written": "9efd3f47d58bd49f281562e966f241ea72d32b581d7f368bf8f87413a1bd1970",
+      "size": 10222,
+      "rewrites": {
+        "three": 1,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/hud.js",
+      "kind": "js",
+      "source": "9dc63436e057991d1e4c18e067df4dab37c4ec2112b3c33df34f16f3688fce91",
+      "written": "29f498032ace015614c124c9fa44cf1dd15e66b44d0add29b979fafc56e0ce7c",
+      "size": 18017,
+      "rewrites": {
+        "three": 1,
+        "addons": 0,
+        "paths": 1
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/intro.js",
+      "kind": "js",
+      "source": "1afca81a13e04eccecf76b1a765de90d8553a3c56afb5ccef012bba8fa527ddb",
+      "written": "1afca81a13e04eccecf76b1a765de90d8553a3c56afb5ccef012bba8fa527ddb",
+      "size": 2020,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/lens.js",
+      "kind": "js",
+      "source": "a8b6db7cfff99eaab9b74abef1dfc294c970d58981021501e64504106b12245e",
+      "written": "a8b6db7cfff99eaab9b74abef1dfc294c970d58981021501e64504106b12245e",
+      "size": 3889,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/main.js",
+      "kind": "js",
+      "source": "d7e2829af5bdb06a197b947da04b330714ecaef76c5a01556a9038ace1ef6ae1",
+      "written": "cacce71278de8f2f1c3fb22e3420e8d3d5f74d6bb1d722627589ce5eee091245",
+      "size": 48775,
+      "rewrites": {
+        "three": 1,
+        "addons": 0,
+        "paths": 2
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/mech.js",
+      "kind": "js",
+      "source": "a9b4d954c6bbd63074072d47543d11f25e12102451f5dcc4db2506a922902f9f",
+      "written": "9babae301c369ca7ee3c6b2b290c24d6179ff3a0a8471437f79984b2fcb6297b",
+      "size": 6070,
+      "rewrites": {
+        "three": 1,
+        "addons": 0,
+        "paths": 1
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/params.js",
+      "kind": "js",
+      "source": "58e4b2de30016cdf74cf2ac05cbc5875e919127c83b3e8592c41bd56286b153a",
+      "written": "58e4b2de30016cdf74cf2ac05cbc5875e919127c83b3e8592c41bd56286b153a",
+      "size": 2395,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/scene.js",
+      "kind": "js",
+      "source": "f47f0bfa9a478f41cc2331205be88eff094b16bef7b8ef374b349dd4bb4e1e05",
+      "written": "1c3fe55122d2f098ffeb960c22cb8549500dfcb282b84f2070b286d2b17f3485",
+      "size": 7551,
+      "rewrites": {
+        "three": 1,
+        "addons": 4,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/shaders.js",
+      "kind": "js",
+      "source": "b3259e8381421ccb7895ae2632f1cdde43e9f45affed2d359408373bba72609b",
+      "written": "b3259e8381421ccb7895ae2632f1cdde43e9f45affed2d359408373bba72609b",
+      "size": 39936,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/sse.js",
+      "kind": "js",
+      "source": "2d5895bf11a6f5764dd568982dfc540e7e6dab8a8f8097b4a098071c5d31696f",
+      "written": "2d5895bf11a6f5764dd568982dfc540e7e6dab8a8f8097b4a098071c5d31696f",
+      "size": 1843,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/states.js",
+      "kind": "js",
+      "source": "41106b6f0691c1c3a70dbc2f130eb15531fa2919c4b0d2a31f31f2c6a2154d36",
+      "written": "41106b6f0691c1c3a70dbc2f130eb15531fa2919c4b0d2a31f31f2c6a2154d36",
+      "size": 6062,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/typeset.js",
+      "kind": "js",
+      "source": "932b83dc770e785931a16442a83a50a8b35b27abba984a5a8814c2391b46ea0e",
+      "written": "932b83dc770e785931a16442a83a50a8b35b27abba984a5a8814c2391b46ea0e",
+      "size": 15000,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "js/voice.js",
+      "kind": "js",
+      "source": "4387c897e43b28d94b430fdbdd4daa246a8e2c629a7202833a360f979e044ecd",
+      "written": "4387c897e43b28d94b430fdbdd4daa246a8e2c629a7202833a360f979e044ecd",
+      "size": 10500,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "assets/orb.json",
+      "kind": "binary",
+      "source": "ed9039fe6102ebdbee3abac418094b6a4aca1c7f852333a0c49ff151bfd53787",
+      "written": "ed9039fe6102ebdbee3abac418094b6a4aca1c7f852333a0c49ff151bfd53787",
+      "size": 72720,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "assets/orb_posA.f32",
+      "kind": "binary",
+      "source": "a011d92b96a5022a58bb00ec264ccc59fa75c0c8f4e3e64c18f1716397aab9ab",
+      "written": "a011d92b96a5022a58bb00ec264ccc59fa75c0c8f4e3e64c18f1716397aab9ab",
+      "size": 720000,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "assets/orb_posB.f32",
+      "kind": "binary",
+      "source": "09e9458d9ff270600a68ba5951f3eb78e05a2de8873e1a5e315d882f20580bac",
+      "written": "09e9458d9ff270600a68ba5951f3eb78e05a2de8873e1a5e315d882f20580bac",
+      "size": 720000,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "assets/orb_normal.f32",
+      "kind": "binary",
+      "source": "58ffb0c6bbf5cf9907983bf221af86d59ec45145cebb52a43abe2395a6920e18",
+      "written": "58ffb0c6bbf5cf9907983bf221af86d59ec45145cebb52a43abe2395a6920e18",
+      "size": 720000,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "assets/orb_meta.u8",
+      "kind": "binary",
+      "source": "c8ec1cd15df8443387445f127fbf502e5b35ff20088f1673b1af22e08ff6331c",
+      "written": "c8ec1cd15df8443387445f127fbf502e5b35ff20088f1673b1af22e08ff6331c",
+      "size": 240000,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "assets/orb_mech.f32",
+      "kind": "binary",
+      "source": "8c660935730171ab04adff9eceefd7a063217b11f058a2801a32d3b3d5b27ec7",
+      "written": "8c660935730171ab04adff9eceefd7a063217b11f058a2801a32d3b3d5b27ec7",
+      "size": 1655424,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "assets/orb_atmos.f32",
+      "kind": "binary",
+      "source": "2bcb4cd85e60c92691bbfa52cfc4eb5437f2f4ced3d3d49dd24c3b6661a9645b",
+      "written": "2bcb4cd85e60c92691bbfa52cfc4eb5437f2f4ced3d3d49dd24c3b6661a9645b",
+      "size": 1958400,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "assets/orb_hud.f32",
+      "kind": "binary",
+      "source": "6ff9a6726268121e7562571473c397e811c4e5c9909651386a73f5cf16cbcdff",
+      "written": "6ff9a6726268121e7562571473c397e811c4e5c9909651386a73f5cf16cbcdff",
+      "size": 113472,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "assets/flight.json",
+      "kind": "binary",
+      "source": "ea496a8c18351b7452cece19ac197ee4c4a1de1a5899f2ef1f34923cdfbb4dfa",
+      "written": "ea496a8c18351b7452cece19ac197ee4c4a1de1a5899f2ef1f34923cdfbb4dfa",
+      "size": 1362,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "assets/flight_keys.f32",
+      "kind": "binary",
+      "source": "7e48113f2de966c1bec3c8fddd6ef09cdefe0a141461ce39dda3ed61c106fcdd",
+      "written": "7e48113f2de966c1bec3c8fddd6ef09cdefe0a141461ce39dda3ed61c106fcdd",
+      "size": 8640000,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "assets/flight_timing.f32",
+      "kind": "binary",
+      "source": "bf413d2e264f83777c10e421ce4db9f0584ac9e33b12d817d38db5c4707696b9",
+      "written": "bf413d2e264f83777c10e421ce4db9f0584ac9e33b12d817d38db5c4707696b9",
+      "size": 960000,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "assets/flare.png",
+      "kind": "binary",
+      "source": "542c2e1c8c08ffba3b926f3232b0bdd28c94c4dae985f0acd3ed5da15170e9fe",
+      "written": "542c2e1c8c08ffba3b926f3232b0bdd28c94c4dae985f0acd3ed5da15170e9fe",
+      "size": 247633,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/three/LICENSE",
+      "kind": "binary",
+      "source": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
+      "written": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
+      "size": 1081,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/three/build/three.module.js",
+      "kind": "vendor-js",
+      "source": "104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341",
+      "written": "104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341",
+      "size": 658900,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/three/build/three.core.js",
+      "kind": "vendor-js",
+      "source": "613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578",
+      "written": "613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578",
+      "size": 1474799,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/three/examples/jsm/postprocessing/EffectComposer.js",
+      "kind": "vendor-js",
+      "source": "4e079a5886152d7e529a59aef644e968ab4d32c6a33ce016b36bf29b2eac26f7",
+      "written": "bb63587b686fa430e71712723d09e08f66812fee911da47b60049c8e0805225e",
+      "size": 8538,
+      "rewrites": {
+        "three": 1,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/three/examples/jsm/postprocessing/RenderPass.js",
+      "kind": "vendor-js",
+      "source": "817f6c3cdcd0fd41515d112359ea0532568eefb5aabd3b33903957ebca1b8a6a",
+      "written": "9f9d6a43b7949b8c490e60c5e3b974d326fe3ca710708d72d614a1b7fc6ee4c5",
+      "size": 4317,
+      "rewrites": {
+        "three": 1,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js",
+      "kind": "vendor-js",
+      "source": "ba8f2fcadfa6588384c9473498f974d81d120f02f0e63a0e59c265202a006b5a",
+      "written": "27069d29fd42cb57640763e7822bffbed4aa31707131147de1c594d492c858fa",
+      "size": 15434,
+      "rewrites": {
+        "three": 1,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/three/examples/jsm/postprocessing/ShaderPass.js",
+      "kind": "vendor-js",
+      "source": "e2500a5913b26bbf5148ceaae644c6edcff06a18b01494ee37bf856353d2ab9d",
+      "written": "36cda601bb1135911bbdf2fb2151a49e549ae1c81a6cc3ae3f26edbd92dc8ff2",
+      "size": 3265,
+      "rewrites": {
+        "three": 1,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/three/examples/jsm/shaders/CopyShader.js",
+      "kind": "vendor-js",
+      "source": "a33057d5ac91c43304c186ac0e8816e62bb2ed471d3a00ff3018dfd5c0389718",
+      "written": "a33057d5ac91c43304c186ac0e8816e62bb2ed471d3a00ff3018dfd5c0389718",
+      "size": 729,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/three/examples/jsm/postprocessing/MaskPass.js",
+      "kind": "vendor-js",
+      "source": "7cd08eee9d5d6f5578beaddbdcbe9c384f6873810af27f22ab7db3ceeb127aa3",
+      "written": "7cd08eee9d5d6f5578beaddbdcbe9c384f6873810af27f22ab7db3ceeb127aa3",
+      "size": 4694,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/three/examples/jsm/postprocessing/Pass.js",
+      "kind": "vendor-js",
+      "source": "444b409c235ead986893c472e720da1b779a56985c7d10b279c7944b52bd61c5",
+      "written": "8ff5853272dc86cb0464bb0830c95f7246918306469bd10a47a2477a9b702adc",
+      "size": 4255,
+      "rewrites": {
+        "three": 1,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/three/examples/jsm/shaders/LuminosityHighPassShader.js",
+      "kind": "vendor-js",
+      "source": "5044f780b6e6cf863947f64c36fe1587132f7fbe395ada863cd1e5f0388dcf1e",
+      "written": "d76542f8705bcbfe992b324c04ad499f406360800bc505da3d64486d8137910b",
+      "size": 1328,
+      "rewrites": {
+        "three": 1,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "css/main.css",
+      "kind": "css",
+      "source": "52e8b69ee428e15a13b0d1b37cf851549a9a2643fae7c76fdbe623247ecfa258",
+      "written": "52e8b69ee428e15a13b0d1b37cf851549a9a2643fae7c76fdbe623247ecfa258",
+      "size": 1059,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "css/talk.css",
+      "kind": "css",
+      "source": "f1a0fb7f635f8912f1158b6b1a83cbec069650ecfc60f22ff00028a49c1a0f2b",
+      "written": "f1a0fb7f635f8912f1158b6b1a83cbec069650ecfc60f22ff00028a49c1a0f2b",
+      "size": 13657,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/fonts/LICENSE-doto.txt",
+      "kind": "binary",
+      "source": "33cbb094aa3c5d82a2f2f80ae4c0310e6a4aedf54eac49c52662d5f77ee7265f",
+      "written": "33cbb094aa3c5d82a2f2f80ae4c0310e6a4aedf54eac49c52662d5f77ee7265f",
+      "size": 4385,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/fonts/LICENSE-redaction.txt",
+      "kind": "binary",
+      "source": "7fc3ef2285b00be5f4cc4011dff1c1dd48790f4d2ad961b0c63ee8f8ca18b1c4",
+      "written": "7fc3ef2285b00be5f4cc4011dff1c1dd48790f4d2ad961b0c63ee8f8ca18b1c4",
+      "size": 4465,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/fonts/doto-latin-full-normal.woff2",
+      "kind": "binary",
+      "source": "b565f9b6af8d9d1aa9d33b12fb1691ab1974c388cd2c7713aa284fb88a2a5a02",
+      "written": "b565f9b6af8d9d1aa9d33b12fb1691ab1974c388cd2c7713aa284fb88a2a5a02",
+      "size": 6048,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/fonts/redaction-10-latin-400-normal.woff2",
+      "kind": "binary",
+      "source": "536e5cc7d3539ad19010abe853889633e8c6d060d7ac32bce040004d4f88f800",
+      "written": "536e5cc7d3539ad19010abe853889633e8c6d060d7ac32bce040004d4f88f800",
+      "size": 126552,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/fonts/redaction-20-latin-400-normal.woff2",
+      "kind": "binary",
+      "source": "7faedff3b274a92251a1f624f6895ec5028cb859ea36a6bdd91c056a49424216",
+      "written": "7faedff3b274a92251a1f624f6895ec5028cb859ea36a6bdd91c056a49424216",
+      "size": 68996,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/fonts/redaction-35-latin-400-normal.woff2",
+      "kind": "binary",
+      "source": "ac0025a3b39b878b77a105ba9c5debf4ac577b6db121c79a82f1f44e762b37f5",
+      "written": "ac0025a3b39b878b77a105ba9c5debf4ac577b6db121c79a82f1f44e762b37f5",
+      "size": 38876,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/fonts/redaction-50-latin-400-normal.woff2",
+      "kind": "binary",
+      "source": "7dcdd9b0f9b0675ffb13d9fefc3dafcdeb73a28d35399d9ad158d879ad166b14",
+      "written": "7dcdd9b0f9b0675ffb13d9fefc3dafcdeb73a28d35399d9ad158d879ad166b14",
+      "size": 32972,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/fonts/redaction-70-latin-400-normal.woff2",
+      "kind": "binary",
+      "source": "fd7830699e6fadb1eaded88721f5e29ed5f25d4606073d0f54e685ff8663dbda",
+      "written": "fd7830699e6fadb1eaded88721f5e29ed5f25d4606073d0f54e685ff8663dbda",
+      "size": 25064,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/fonts/redaction-latin-400-italic.woff2",
+      "kind": "binary",
+      "source": "5d6cf7f6ee003b26dbb19ef34d828dbfd23fb54337e50c64ae7b07bf23874c4c",
+      "written": "5d6cf7f6ee003b26dbb19ef34d828dbfd23fb54337e50c64ae7b07bf23874c4c",
+      "size": 29212,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/fonts/redaction-latin-400-normal.woff2",
+      "kind": "binary",
+      "source": "13b7352c2729e67ccf99e64b579e1aa7d6c46202fe928b26e327925c75d28e31",
+      "written": "13b7352c2729e67ccf99e64b579e1aa7d6c46202fe928b26e327925c75d28e31",
+      "size": 28392,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "public/jarvis",
+      "path": "vendor/fonts/redaction-latin-700-normal.woff2",
+      "kind": "binary",
+      "source": "82e6cd057929b66d946b3a68570e618255381ce10bd1adcb7b812193d89ac3e7",
+      "written": "82e6cd057929b66d946b3a68570e618255381ce10bd1adcb7b812193d89ac3e7",
+      "size": 29684,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "src/jarvis/snapshot",
+      "path": "js/chat.js",
+      "kind": "js",
+      "source": "b91f1c921e4ff94889b78d39477e260076f680e8ed921d6f2e360dc9923976c4",
+      "written": "b91f1c921e4ff94889b78d39477e260076f680e8ed921d6f2e360dc9923976c4",
+      "size": 10145,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "src/jarvis/snapshot",
+      "path": "js/sse.js",
+      "kind": "js",
+      "source": "2d5895bf11a6f5764dd568982dfc540e7e6dab8a8f8097b4a098071c5d31696f",
+      "written": "2d5895bf11a6f5764dd568982dfc540e7e6dab8a8f8097b4a098071c5d31696f",
+      "size": 1843,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "src/jarvis/snapshot",
+      "path": "js/typeset.js",
+      "kind": "js",
+      "source": "932b83dc770e785931a16442a83a50a8b35b27abba984a5a8814c2391b46ea0e",
+      "written": "932b83dc770e785931a16442a83a50a8b35b27abba984a5a8814c2391b46ea0e",
+      "size": 15000,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "src/jarvis/snapshot",
+      "path": "js/voice.js",
+      "kind": "js",
+      "source": "4387c897e43b28d94b430fdbdd4daa246a8e2c629a7202833a360f979e044ecd",
+      "written": "4387c897e43b28d94b430fdbdd4daa246a8e2c629a7202833a360f979e044ecd",
+      "size": 10500,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "src/jarvis/snapshot",
+      "path": "mixantir/src/audio/soundSettings.js",
+      "kind": "reexport",
+      "target": "src/audio/soundSettings.js",
+      "source": "67b2314a889ad31b0506a7947a7d2abc513e38b33ff0140af547e86b53c6e9b4",
+      "written": "6f950cef231dfed8f54e807e766fca8d7a00b5aaf8e7bf168e5a81929bcaab1f",
+      "size": 298,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "src/jarvis/snapshot",
+      "path": "mixantir/src/jarvis/speaker.js",
+      "kind": "reexport",
+      "target": "src/jarvis/speaker.js",
+      "source": "364aa1aab96169cd18f5964fa84f66b8c86ce5ffb2f3002ca378d7cbb0f36db4",
+      "written": "45f7284f7c52aa8193a4be663f3bd460671cd0da961daca5d19aebbcc520bbbc",
+      "size": 278,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "src/jarvis/snapshot",
+      "path": "mixantir/src/jarvis/voicePlayer.js",
+      "kind": "reexport",
+      "target": "src/jarvis/voicePlayer.js",
+      "source": "30ca6c168b0f05bd8968e2791f5630f6f7d1199cded52c54226380fcfd18a495",
+      "written": "dd0818f964385ef8aa35b0bdf93558ec952846643321910871d6a1c6641c17d7",
+      "size": 286,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "src/jarvis/snapshot",
+      "path": "shell/caption.js",
+      "kind": "copy",
+      "source": "e00416ef6da15c0fbc89597381ffeee9948359bd34ac769eba68f32e1881d01c",
+      "written": "e00416ef6da15c0fbc89597381ffeee9948359bd34ac769eba68f32e1881d01c",
+      "size": 2474,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "src/jarvis/snapshot",
+      "path": "shell/conversation.js",
+      "kind": "copy",
+      "source": "824d4ba80a22c7a48e2fb4022ed84f7833b16f01d3c8d69dff6b733f1f21427f",
+      "written": "824d4ba80a22c7a48e2fb4022ed84f7833b16f01d3c8d69dff6b733f1f21427f",
+      "size": 23436,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "src/jarvis/snapshot",
+      "path": "shell/gestures.js",
+      "kind": "copy",
+      "source": "e7c5bb40cfbfa1165080540d3cdaff708d8ab7b8aa8b1c553227147560f74c95",
+      "written": "e7c5bb40cfbfa1165080540d3cdaff708d8ab7b8aa8b1c553227147560f74c95",
+      "size": 10656,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "src/jarvis/snapshot",
+      "path": "shell/listen.js",
+      "kind": "copy",
+      "source": "2df6c0e61ce1a90a75b928b8342d861991c0f18f0c9d32a6fa70cf98e77fcc0b",
+      "written": "2df6c0e61ce1a90a75b928b8342d861991c0f18f0c9d32a6fa70cf98e77fcc0b",
+      "size": 13791,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "src/jarvis/snapshot",
+      "path": "shell/presenter.js",
+      "kind": "copy",
+      "source": "d03d7a88be3985542221d2b9628fbab210b53b4eca53242558b16edb373436c3",
+      "written": "d03d7a88be3985542221d2b9628fbab210b53b4eca53242558b16edb373436c3",
+      "size": 33539,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    },
+    {
+      "root": "src/jarvis/snapshot",
+      "path": "shell/words.js",
+      "kind": "copy",
+      "source": "4d147f4da65809bd322bb46ac8b0938938fb595ab0be8636de5feafb676dc317",
+      "written": "4d147f4da65809bd322bb46ac8b0938938fb595ab0be8636de5feafb676dc317",
+      "size": 4570,
+      "rewrites": {
+        "three": 0,
+        "addons": 0,
+        "paths": 0
+      }
+    }
+  ],
+  "skipped": [
+    {
+      "path": "assets/poster.png",
+      "why": "fallback picture shown only without WebGL2 or after a lost context; the app hides the frame in that case (host info().ok is false), so 1.97 MB stay out"
+    },
+    {
+      "path": "assets/favicon.png",
+      "why": "not linked by his page (its icon is data:,) and a frame has no tab icon"
+    }
+  ]
+}

@@ -8,7 +8,15 @@ import {
   PROJECTION_ACTIVE_REFRESH_MS,
   PROJECTION_IDLE_REFRESH_MS,
   PLACEHOLDER_REPAINT_MS,
+  FRAME_LOAD_TIMEOUT_MS,
 } from './policy.js';
+import { t } from '../../i18n/index.js';
+
+/**
+ * How often a live MJPEG image is looked at for a new picture (its frame
+ * signature). Taiwan's cameras send about 3 pictures a second.
+ */
+export const MJPEG_SAMPLE_MS = 100;
 
 /**
  * Contain-fits a source frame into the projection canvas: scaled to the
@@ -195,6 +203,15 @@ export function createFrames({ state: layerState, services, parts, source }) {
     return source.getMediaUrl(...args);
   }
 
+  /** The placeholder's words for a phase; '' for none. */
+  function placeholderPhaseText(phase) {
+    if (phase === 'connecting') return t('CONNECTING');
+    if (phase === 'unavailable')
+      return `${t('FRAME · UNAVAILABLE')} · ${t('retry pending')}`;
+    if (phase === 'live-down') return t('LIVE VIDEO UNAVAILABLE');
+    return '';
+  }
+
   /**
    * Paints a placeholder frame onto the projection canvas when no live feed
    * image or video is available. Shows camera name, city, and status text
@@ -202,9 +219,14 @@ export function createFrames({ state: layerState, services, parts, source }) {
    * @param {CanvasRenderingContext2D} ctx - 2D context for the projection canvas.
    * @param {Object} camera - Camera object for label info.
    * @param {Object|null} [health=null] - Health state for status message.
+   * @param {''|'connecting'|'unavailable'|'live-down'} [phase=''] - What the
+   *   plane is waiting for: its first picture (`connecting`), or another try
+   *   after its own request got no picture (`unavailable`, about this app's
+   *   server, not the camera), or (LIVE ONLY, SPEC 22.9) its stream to come
+   *   back (`live-down`). Empty prints the health text as before.
    */
 
-  function paintProjectionPlaceholder(ctx, camera, health = null) {
+  function paintProjectionPlaceholder(ctx, camera, health = null, phase = '') {
     if (!ctx) return;
     const w = PROJECTION_CANVAS_WIDTH;
     const h = PROJECTION_CANVAS_HEIGHT;
@@ -218,7 +240,11 @@ export function createFrames({ state: layerState, services, parts, source }) {
     const label = String(camera?.name || 'CCTV');
     const city = String(camera?.city || 'GLOBAL');
     const status = String(
-      health?.message || health?.status || camera?.feedType || 'NO FEED',
+      placeholderPhaseText(phase) ||
+        health?.message ||
+        health?.status ||
+        camera?.feedType ||
+        'NO FEED',
     ).toUpperCase();
 
     ctx.strokeStyle = 'rgba(0, 220, 255, 0.24)';
@@ -246,15 +272,30 @@ export function createFrames({ state: layerState, services, parts, source }) {
   function refreshProjectionImage(record, force = false) {
     const runtime = record?.projection;
     if (!runtime || runtime.mode !== 'image' || !runtime.image) return;
+    // SPEC 22.9: a video or MJPEG camera made while LIVE ONLY is on never
+    // asks for a still (the one rule for every caller).
+    if (runtime.liveOnly === true) return;
     // Hidden-state gate (perf wave 2): no new frame fetch/decode for a canvas
     // nobody can see. The refresh interval re-fills naturally on return.
     if (typeof document !== 'undefined' && document.hidden && !force) return;
     // Do not replace an in-flight URL on the 10-second refresh boundary. Slow
     // providers otherwise leave cancelled server requests behind and the plane
     // can remain permanently pending. The proxy bounds each attempt; load/error
-    // clears this latch so the next normal tick can refresh.
-    if (runtime.imageLoading) return;
+    // clears this latch so the next normal tick can refresh. A request that
+    // has settled neither way after FRAME_LOAD_TIMEOUT_MS is given up here, so a
+    // hung answer cannot stop the plane for good (a latch with no request time
+    // is left alone).
     const now = Date.now();
+    if (runtime.imageLoading) {
+      const requestedAt = runtime.imageRequestedAt;
+      if (
+        !(typeof requestedAt === 'number' && requestedAt > 0) ||
+        now - requestedAt < FRAME_LOAD_TIMEOUT_MS
+      )
+        return;
+      runtime.imageLoading = false;
+      runtime.imageFailed = true;
+    }
     const defaultRefreshMs =
       record.camera.id === layerState._activeCameraId
         ? PROJECTION_ACTIVE_REFRESH_MS
@@ -268,13 +309,24 @@ export function createFrames({ state: layerState, services, parts, source }) {
     // Forced activation may skip the normal active interval, but it cannot
     // bypass a provider's explicit minimum between image requests.
     if (sourceRefreshMs > 0 && sinceLastRefresh < sourceRefreshMs) return;
-    if (!force && sinceLastRefresh < refreshMs) return;
+    // Design task 5: the active camera's next picture is due sooner than its
+    // interval (record.frameEarly, made by the presentation): ask once then,
+    // never within 2 s of the last request. Idle cameras keep their interval.
+    const earlyAt = record.frameEarly?.at;
+    const early =
+      record.camera.id === layerState._activeCameraId &&
+      !(sourceRefreshMs > defaultRefreshMs) &&
+      earlyAt > runtime.lastImageRefreshAt &&
+      earlyAt <= now &&
+      sinceLastRefresh >= 2000;
+    if (!force && !early && sinceLastRefresh < refreshMs) return;
     runtime.lastImageRefreshAt = now;
 
     const frameUrl = frameUrlFor(record.camera, refreshMs);
     const sep = frameUrl.includes('?') ? '&' : '?';
     runtime.imageLoading = true;
     runtime.imageReady = false;
+    runtime.imageRequestedAt = now;
     runtime.image.src = `${frameUrl}${sep}projTs=${Math.floor(now / refreshMs)}`;
   }
 
@@ -285,9 +337,10 @@ export function createFrames({ state: layerState, services, parts, source }) {
    * @param {Object} record - Camera record.
    * @param {Object} runtime - Projection runtime.
    * @param {Object|null} health - Health state for status text.
+   * @param {''|'connecting'|'unavailable'} [phase=''] - See paintProjectionPlaceholder.
    */
 
-  function paintPlaceholderThrottled(record, runtime, health) {
+  function paintPlaceholderThrottled(record, runtime, health, phase = '') {
     const now = Date.now();
     if (
       now - parts.model.safeNumber(runtime.lastPlaceholderPaintAt, 0) <
@@ -301,7 +354,7 @@ export function createFrames({ state: layerState, services, parts, source }) {
     // would be skipped as "unchanged" and leave the placeholder on the plane.
     runtime.lastFrameSignature = null;
     runtime.canvasStamp = (runtime.canvasStamp || 0) + 1;
-    paintProjectionPlaceholder(runtime.ctx, record.camera, health);
+    paintProjectionPlaceholder(runtime.ctx, record.camera, health, phase);
   }
 
   /**
@@ -342,7 +395,12 @@ export function createFrames({ state: layerState, services, parts, source }) {
         runtime.canvasStamp = (runtime.canvasStamp || 0) + 1;
         return;
       }
-      paintPlaceholderThrottled(record, runtime, health);
+      paintPlaceholderThrottled(record, runtime, health, 'connecting');
+      return;
+    }
+
+    if (runtime.mode === 'mjpeg') {
+      drawMjpegFrame(record, runtime, health);
       return;
     }
 
@@ -390,9 +448,62 @@ export function createFrames({ state: layerState, services, parts, source }) {
     // the canvas instead of flashing the placeholder. Placeholder only paints
     // when nothing has ever been drawn for this camera.
     if (runtime.drawnImageStamp === -1) {
-      paintPlaceholderThrottled(record, runtime, health);
+      // LIVE ONLY (SPEC 22.9): a video or MJPEG camera whose stream is down
+      // shows the placeholder with the live state's words, never a still.
+      const phase = runtime.liveOnly
+        ? runtime.liveState === 'connecting'
+          ? 'connecting'
+          : 'live-down'
+        : runtime.imageFailed
+          ? 'unavailable'
+          : runtime.imageLoading
+            ? 'connecting'
+            : '';
+      paintPlaceholderThrottled(record, runtime, health, phase);
     }
   }
+  /**
+   * An open MJPEG stream: sample its live image, and draw and report each new
+   * picture (the signature changed). No single frame is asked for while it
+   * runs; the projection's watchdog falls back to them when it stops.
+   */
+  function drawMjpegFrame(record, runtime, health) {
+    const image = runtime.mjpegStream?.image;
+    if (!image || !(image.naturalWidth > 0)) {
+      // It had pictures and has none now: the stream was cut off mid-picture
+      // (Taiwan's host does that after about half a minute), and the element
+      // fires no event for it. The last picture stays on the canvas.
+      if (image && runtime.mjpegStream.playingSince > 0) {
+        parts.projection?.endMjpegStream?.(record);
+        return;
+      }
+      if (runtime.drawnImageStamp === -1)
+        paintPlaceholderThrottled(record, runtime, health, 'connecting');
+      return;
+    }
+    const now = Date.now();
+    if (now - (runtime.mjpegSampledAt || 0) < MJPEG_SAMPLE_MS) return;
+    runtime.mjpegSampledAt = now;
+    const fit = fitToProjection(image.naturalWidth, image.naturalHeight);
+    const pixels = projectionFrameSignature(runtime);
+    const signature = pixels === null ? null : `${pixels}:${fit.w}x${fit.h}`;
+    if (signature !== null && signature === runtime.lastFrameSignature) return;
+    runtime.lastFrameSignature = signature;
+    runtime.ctx.fillStyle = PROJECTION_MATTE_COLOR;
+    runtime.ctx.fillRect(
+      0,
+      0,
+      PROJECTION_CANVAS_WIDTH,
+      PROJECTION_CANVAS_HEIGHT,
+    );
+    runtime.ctx.drawImage(image, fit.x, fit.y, fit.w, fit.h);
+    runtime.drawnImageStamp = runtime.canvasStamp;
+    runtime.canvasStamp = (runtime.canvasStamp || 0) + 1;
+    runtime.lastPlaceholderPaintAt = 0;
+    // A null signature (unreadable pixels) cannot prove a new picture.
+    if (signature !== null) parts.projection?.noteMjpegPicture?.(record);
+  }
+
   return {
     frameSignatureFromPixels,
     projectionFrameSignature,

@@ -1,28 +1,32 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { getLocale, t, tn } from '../../../i18n/index.js';
 import { EXCLUSIVE_SURFACE_CLASSES } from '../../../exclusiveSurfaces.js';
 import { createOmnibar, drawAsked, escapeRegExp, readLine, VILLAGES } from '../../omnibarRows.js';
 import { FEATURE_GUIDES, layerGuide, layerSettingsGuide, startGuide } from '../../omnibarGuide.js';
+import { isPlaceWord, lineMayLookUp } from '../../omnibarEnter.js';
 import { citiesInRegion, createPlaceSuggester, inExtent, mayBePrivate, minPlaceChars } from '../../../search/placeSuggestions.js';
 import { greatCircleKm } from '../../../geoDistance.js';
 import { PHOTON_SETTING } from '../../../search/photonSetting.js';
-import { citiesAround, countryName, findPlace, nearestCity, placesNear } from '../../../data/wikidataCities.js';
+import { citiesAround, countryName, findPlace, foldName, loadCities, nearestCity, placesNear } from '../../../data/wikidataCities.js';
 import { CITY_POIS } from '../../../cityPois.js';
 import { useDisplayStore } from '../../stores/display.js';
 import { useEntityCardStore } from '../../stores/entityCard.js';
 import { useGlobeActionsStore } from '../../stores/globeActions.js';
 import { useLocationStore } from '../../stores/location.js';
-import { useOmnibarStore } from '../../stores/omnibar.js';
+import { JARVIS_EVENTS, useOmnibarStore } from '../../stores/omnibar.js';
 import { useVoiceStore } from '../../stores/voice.js';
+import { useJarvisStore } from '../../stores/jarvis.js';
+import { jarvisEnabled } from '../../../jarvis/enabled.js';
 import UiButton from '../../kit/UiButton.vue';
 import UiIcon from '../../kit/UiIcon.vue';
 
 // One field for places, layers and questions. Places run through the location
 // controls, layers through the shell's omnibar actions, and anything else can
 // go to GEV's typed chat. The mic starts voice, as the dock's button does.
-const { controls, runner } = storeToRefs(useOmnibarStore());
+const omnibarStore = useOmnibarStore();
+const { controls, runner, fieldless, line: attached } = storeToRefs(omnibarStore);
 
 // A bundled city in the shape the place chips use, keyed by its Wikidata id
 // (namesakes are common). Showing one credits the Wikidata packs (once; the
@@ -55,6 +59,7 @@ const error = ref('');
 const busy = ref(false);
 let generation = 0;
 let stopGuide;
+const query = ref('');
 // A search's error shows under the line it was for: one that fails after
 // the line was edited says nothing under the new text.
 const searchedFor = ref(null);
@@ -77,7 +82,6 @@ watch(feedback, (message) => {
 function screenIsOwned() {
   return EXCLUSIVE_SURFACE_CLASSES.some((name) => document.body.classList.contains(name));
 }
-const query = ref('');
 const focused = ref(false);
 // The row Enter picks. Until the arrow keys choose one it is the default
 // (see defaultRow), so it follows the list as suggestions arrive. A chosen
@@ -118,9 +122,24 @@ const suggester = createPlaceSuggester(
 // The one reader of typed lines (src/ui/omnibarRows.js), built afresh when
 // the layers are read again: rows, the Enter default, what may go to the
 // place service and count requests all come from it.
+// Jarvis (SPEC 24): while he is on, the field, its rows and the mic name him
+// (where this bar is mounted with him on: the phone layout, the last resort).
+const jarvis = useJarvisStore();
+const jarvisOn = computed(() => jarvisEnabled() && jarvis.on);
+
+// SPEC 27.5: one engine, three states. No line attached: the bar as it
+// always was, or, with the store's `fieldless`, nothing at all. A line
+// attached (the store's attachLine): no field, button or panel of its own;
+// the list renders inside the line's `rows`, the text is the line's, and the
+// keys are read on its `root` (onLineKeydown).
+// The list (rows, strip, feedback) is one Teleport: at the end of the bar's
+// section, or inside the attached line's `rows`.
+const lineAttached = computed(() => Boolean(attached.value));
+const bar = computed(() => !lineAttached.value && !fieldless.value);
+
 const reader = computed(() => {
   void layerRevision.value;
-  return createOmnibar({ layers: controls.value?.layers() || [], isEntity });
+  return createOmnibar({ layers: controls.value?.layers() || [], isEntity, jarvis: jarvisOn.value });
 });
 
 /** Whether the text names something loaded on the map ("ISS"), to follow. */
@@ -140,8 +159,11 @@ watch(query, (value) => {
   // Only text that may name a place goes to the place service, and only the
   // part that names it: never private text, a question, a sentence, a
   // command, a switch, coordinates or an aircraft code (see placeQuery).
-  // Nothing is looked up for a field hidden under voice.
-  const asked = suggester.enabled && !voiceOn.value ? reader.value.placeQuery(text) : null;
+  // Nothing is looked up for a field hidden under voice. Under an attached
+  // line ("Ask Jarvis anything") only a short line that is no question goes
+  // out (omnibarEnter.js lineMayLookUp); a longer one gets the bundled places.
+  const outside = !lineAttached.value || lineMayLookUp(text);
+  const asked = suggester.enabled && !voiceOn.value && outside ? reader.value.placeQuery(text) : null;
   if (!asked) {
     places.value = [];
     placesFor.value = '';
@@ -467,12 +489,15 @@ const selectedNearby = computed(() => !query.value.trim() && focused.value ? ent
 // A magnitude floor ("above M5") is read for earthquakes only.
 const countQuery = computed(() => {
   const text = query.value.trim();
+  return countFor(text, placesFor.value === text ? places.value : []);
+});
+/** The count for a line, given the places looked up for it, or null. */
+function countFor(text, found_) {
   const asked = reader.value.countRequest(text);
   if (!asked) return null;
   const { layer, minMagnitude: minMag } = asked;
   // A count is about an area: a country, state or city beats a building
   // that merely has the name in it.
-  const found_ = placesFor.value === text ? places.value : [];
   const AREA_TYPES = ['country', 'state', 'province', 'region', 'county', 'city', 'town'];
   const best = found_.find((place) => AREA_TYPES.includes(place.type)) || found_[0];
   if (!best) return null;
@@ -489,7 +514,7 @@ const countQuery = computed(() => {
   if (!found) return null;
   const what = minMag === null ? layer.shown : t('{layer} M{mag}+', { layer: layer.shown, mag: minMag });
   return { ...found, what, placeName: best.name, place: { ...best, source: 'photon' }, layer };
-});
+}
 
 // ── Empty field ──────────────────────────────────────────────────────
 // With nothing typed or selected: what the view shows. "What's here?" asks
@@ -513,22 +538,87 @@ watch(
   },
 );
 
+// ── Places known without asking a network ────────────────────────────
+// Under an attached line a place row runs on Enter only when the line is
+// the place (omnibarEnter.js, lineEnterDefault (c)): a name the app knows
+// by itself. The bundled packs load once a line is attached; until then
+// only the preset cities, the landmarks, the recent places and the
+// suggester's top answer count.
+const bundledNames = shallowRef(null);
+const nearbyNames = shallowRef(new Set());
+let bundling = null;
+/** The bundled cities' names, loaded once; a failed load is tried again. */
+function loadBundled() {
+  if (bundledNames.value) return Promise.resolve(bundledNames.value);
+  bundling ??= loadCities()
+    .then(
+      ({ names }) => (bundledNames.value = names),
+      () => null,
+    )
+    .finally(() => (bundling = null));
+  return bundling;
+}
+watch(lineAttached, (on) => void (on && loadBundled()), { immediate: true });
+// The bundled smaller places around the view, read again once it has moved
+// on (about 50 km).
+let nearbyFor = '';
+watch(
+  () => (lineAttached.value && focused.value ? entityCard.view?.center : null),
+  async (center) => {
+    if (!center) return;
+    const key = `${(center.lat * 2).toFixed(0)},${(center.lon * 2).toFixed(0)}`;
+    if (key === nearbyFor) return;
+    nearbyFor = key;
+    try {
+      const found = await placesNear({ latitude: center.lat, longitude: center.lon, radiusKm: 150, limit: Infinity });
+      if (nearbyFor === key) nearbyNames.value = new Set(found.map((place) => foldName(place.name)));
+    } catch {
+      // Without the detail tiles the cities still count.
+    }
+  },
+);
+/** Whether a name is a place the app knows without asking a network. */
+function knownPlace(name) {
+  const wanted = foldName(name);
+  if (!wanted) return false;
+  if (isPlaceWord(wanted) || bundledNames.value?.has(wanted) || nearbyNames.value.has(wanted)) return true;
+  const same = (other) => foldName(other) === wanted;
+  if (PRESET_CITIES.some((city) => same(city.name))) return true;
+  // The landmarks of the city in view: the one whose landmarks are open,
+  // or the preset city the view is over.
+  const viewName = viewPlace.value ? foldName(viewPlace.value.name) : '';
+  const cities = PRESET_CITIES.filter((city) => city.id === locationView.value?.poiCity || (viewName && foldName(city.name) === viewName));
+  if (cities.some((city) => city.pois.some((poi) => same(poi.name)))) return true;
+  return readRecent().some((place) => same(place.name));
+}
+
 // The rows for what is typed, and the one Enter runs before any is chosen
 // with the keyboard (-1 for none): one call into the reader.
 const built = computed(() => {
   const text = query.value.trim();
+  return rowsFor(text, placesFor.value === text ? places.value : [], text ? countQuery.value : null);
+});
+/** The reader's rows for a line, given the places looked up for it. */
+function rowsFor(text, found, counted = text ? countFor(text, found) : null) {
   const card = selected.value;
   return reader.value.rows(text, {
-    places: placesFor.value === text ? places.value : [],
+    places: found,
     entities: (needle, options) => entityCard.search(needle, options),
     selection: card
       ? { title: card.title, layerName: card.layerName, canFollow: entityCard.canFollow(), canCockpit: entityCard.canCockpit() }
       : null,
     viewPlace: viewPlace.value,
-    counted: text ? countQuery.value : null,
+    counted,
   });
-});
-const items = computed(() => built.value.rows);
+}
+// Under a line that is not the bar's own, the chat rows go (the line asks
+// by itself), at most five show, and Enter runs a row only where the line
+// asks for it outright (omnibarRows.js outsideRows, omnibarEnter.js
+// lineEnterDefault).
+const shownRows = computed(() =>
+  lineAttached.value ? reader.value.outsideRows(query.value, built.value, { knownPlace }) : built.value,
+);
+const items = computed(() => shownRows.value.rows);
 
 // Named places under the selected item, for its strip. The spot is rounded
 // (about 10 km) so a moving aircraft asks again only once it has moved on.
@@ -613,11 +703,12 @@ function openDrawOptions() {
 }
 
 /** The row Enter picks before any is chosen with the keyboard, or -1. */
-const defaultRow = computed(() => built.value.defaultIndex);
+const defaultRow = computed(() => shownRows.value.defaultIndex);
 
 // While voice is on the list gives way to the waveform: it is not open, and
-// Enter runs nothing.
-const open = computed(() => focused.value && !dismissed.value && !voiceOn.value && (items.value.length > 0 || Boolean(strip.value)));
+// Enter runs nothing. Under an attached line an empty line shows nothing:
+// the conversation's line starts empty, and the view's offers are not words.
+const open = computed(() => focused.value && !dismissed.value && !voiceOn.value && (!lineAttached.value || Boolean(query.value.trim())) && (items.value.length > 0 || Boolean(strip.value)));
 
 // Photon's suggestions (place rows, the strip built on them and recent
 // chips that came from them) are OpenStreetMap data: its credit shows while
@@ -649,7 +740,12 @@ function onInput(event) {
   // Text an input method is still composing is read when it is committed
   // (compositionend), not sent to the place service half-written.
   if (event.isComposing) return;
-  query.value = event.target.value;
+  edited(event.target.value);
+}
+
+/** A new line typed: whatever ran for the last one is superseded. */
+function edited(value) {
+  query.value = value;
   generation++;
   busy.value = false;
   dismissed.value = false;
@@ -731,8 +827,12 @@ class ActionFailed extends Error {
   }
 }
 
-/** Run a plan's steps in order; the camera travels before layers load. */
-async function runPlan(steps, current) {
+/**
+ * Run a plan's steps in order; the camera travels before layers load.
+ * Answers whether every step ran: a plan cut short (superseded, cancelled,
+ * or a place not found) answers false. `quiet` as for choose().
+ */
+async function runPlan(steps, current, quiet = false) {
   const run = runner.value;
   const needsRunner = steps.some((step) =>
     ['style', 'stack', 'hud', 'radio', 'cockpit', 'nearest', 'follow'].includes(step.kind) ||
@@ -746,7 +846,7 @@ async function runPlan(steps, current) {
     (step) => (step.kind === 'radio' && step.action !== 'disable') || step.kind === 'nearest',
   );
   for (const step of steps) {
-    if (current !== generation) return;
+    if (current !== generation) return false;
     let result;
     switch (step.kind) {
       case 'place': {
@@ -760,9 +860,9 @@ async function runPlan(steps, current) {
           // the plan go on; a cancelled, missing or failed one stops it.
           const location = locationStore.controls;
           if (!location || location.destroyed) throw new Error();
-          searchedFor.value = query.value;
+          searchedFor.value = quiet ? null : query.value;
           const flight = await location.search(step.place);
-          if (flight !== true) return;
+          if (flight !== true) return false;
         }
         break;
       }
@@ -814,9 +914,10 @@ async function runPlan(steps, current) {
         break;
     }
     // A superseded plan neither reports nor goes on.
-    if (current !== generation) return;
-    if (!settled(result)) return;
+    if (current !== generation) return false;
+    if (!settled(result)) return false;
   }
+  return true;
 }
 
 /**
@@ -831,11 +932,20 @@ const keepsFocus = (viaKey) =>
   // A phone's Go key is an Enter too: there the field always lets go.
   !globalThis.document?.body.classList.contains('mobile-shell');
 
-async function choose(item, { viaKey = false } = {}) {
-  if (!item || item.kind === 'none' || screenIsOwned()) return;
+/**
+ * Run a row. `quiet` (words that were heard, resolveLine): the field and
+ * its list are left as they are, and a failure is only answered (its
+ * search error is for no line, so none shows). Answers whether the row
+ * finished without failing; a plan cut short has not.
+ */
+async function choose(item, { viaKey = false, quiet = false } = {}) {
+  if (!item || item.kind === 'none' || screenIsOwned()) return false;
   const current = ++generation;
-  busy.value = true;
-  error.value = '';
+  if (!quiet) {
+    busy.value = true;
+    error.value = '';
+  }
+  let finished = true;
   try {
     if (item.kind === 'view-ask') entityCard.askAboutView(entityCard.inView());
     else if (item.kind === 'sel-fly') entityCard.flyTo();
@@ -851,7 +961,7 @@ async function choose(item, { viaKey = false } = {}) {
       } else {
         const location = locationStore.controls;
         if (!location || location.destroyed) throw new Error();
-        searchedFor.value = query.value;
+        searchedFor.value = quiet ? null : query.value;
         const result = await location.search(coords ? `${coords.latitude}, ${coords.longitude}` : place);
         // Only a search that found the place counts: a refused or cancelled
         // one (undefined) keeps the line, as the plan path does.
@@ -867,7 +977,7 @@ async function choose(item, { viaKey = false } = {}) {
       if (!live) throw new Error();
       if (Boolean(live.enabled) !== item.enabled && (await controls.value.setLayer(item.id, item.enabled)) === false) throw new Error();
     } else if (item.kind === 'entity') entityCard.select(item.identity, { fly: true });
-    else if (item.kind === 'plan') await runPlan(item.steps, current);
+    else if (item.kind === 'plan') finished = await runPlan(item.steps, current, quiet);
     else if (item.kind === 'mic') {
       // No voice connected: the row fails rather than passing for done.
       if (!voice.controls) throw new Error();
@@ -885,14 +995,14 @@ async function choose(item, { viaKey = false } = {}) {
           : FEATURE_GUIDES[item.guide.feature]();
       // Closing the field supersedes this choice too; the walk starts unless
       // something newer happens before the next tick.
-      reset();
+      if (!quiet) reset();
       const mine = generation;
       await nextTick();
       if (mine === generation) {
         stopGuide?.();
         stopGuide = startGuide(steps, { title: t('Guide') });
       }
-      return;
+      return mine === generation;
     } else if (item.kind === 'ask') askGev(item.query);
     // Run with Enter, the field keeps focus, ready for the next line. Rows
     // that hand the keyboard to something else let it go: chat, voice, the
@@ -900,14 +1010,16 @@ async function choose(item, { viaKey = false } = {}) {
     const handsOff =
       ['ask', 'sel-ask', 'view-ask', 'mic', 'open-draw', 'sel-cockpit', 'sel-follow'].includes(item.kind) ||
       (item.kind === 'plan' && item.steps.some((step) => step.kind === 'cockpit' || step.kind === 'follow'));
-    if (current === generation) reset({ blur: handsOff || !keepsFocus(viaKey) });
+    if (current === generation && !quiet) reset({ blur: handsOff || !keepsFocus(viaKey) });
+    return finished;
   } catch (failure) {
-    if (current === generation)
+    if (current === generation && !quiet)
       error.value = failure?.reason
         ? t('Unable to complete this action: {reason}', { reason: failure.reason })
         : t('Unable to complete this action. Please try again.');
+    return false;
   } finally {
-    if (current === generation) busy.value = false;
+    if (current === generation && !quiet) busy.value = false;
     layerRevision.value++;
   }
 }
@@ -923,33 +1035,42 @@ function showChip() {
   );
 }
 
+/** Left or Right in the strip: the next chip, in the line's direction. */
+function stepChip(right, chips, field) {
+  const rtl = getComputedStyle(field).direction === 'rtl';
+  const step = right !== rtl ? 1 : -1;
+  chipIndex.value = (chipIndex.value + step + chips.length) % chips.length;
+  showChip();
+}
+
+/** Down or Up: the next row, or into the strip and out of it. */
+function moveChoice(down, chips) {
+  dismissed.value = false;
+  if (inStrip.value) {
+    inStrip.value = false;
+    active.value = down ? 0 : items.value.length - 1;
+  } else if (chips.length && (!items.value.length || (!down && active.value === 0) || (down && active.value === items.value.length - 1))) {
+    enterStrip();
+  } else if (active.value < 0) {
+    // Nothing picked yet (an empty field): start at either end.
+    active.value = down ? 0 : items.value.length - 1;
+  } else {
+    active.value = (active.value + (down ? 1 : -1) + items.value.length) % items.value.length;
+  }
+  if (!inStrip.value) nextTick(() => document.getElementById(`gev-omnibar-item-${active.value}`)?.scrollIntoView?.({ block: 'nearest' }));
+}
+
 function onKeydown(event) {
   if (event.isComposing || event.keyCode === 229 || screenIsOwned()) return;
   const chips = strip.value?.chips || [];
   if (inStrip.value && !chips.length) inStrip.value = false;
   if (inStrip.value && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
     event.preventDefault();
-    const rtl = getComputedStyle(input.value).direction === 'rtl';
-    const step = (event.key === 'ArrowRight') !== rtl ? 1 : -1;
-    chipIndex.value = (chipIndex.value + step + chips.length) % chips.length;
-    showChip();
+    stepChip(event.key === 'ArrowRight', chips, input.value);
   } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     if (!items.value.length && !chips.length) return;
     event.preventDefault();
-    dismissed.value = false;
-    const down = event.key === 'ArrowDown';
-    if (inStrip.value) {
-      inStrip.value = false;
-      active.value = down ? 0 : items.value.length - 1;
-    } else if (chips.length && (!items.value.length || (!down && active.value === 0) || (down && active.value === items.value.length - 1))) {
-      enterStrip();
-    } else if (active.value < 0) {
-      // Nothing picked yet (an empty field): start at either end.
-      active.value = down ? 0 : items.value.length - 1;
-    } else {
-      active.value = (active.value + (down ? 1 : -1) + items.value.length) % items.value.length;
-    }
-    if (!inStrip.value) nextTick(() => document.getElementById(`gev-omnibar-item-${active.value}`)?.scrollIntoView?.({ block: 'nearest' }));
+    moveChoice(event.key === 'ArrowDown', chips);
   } else if (event.key === 'Enter') {
     if (!open.value) return;
     event.preventDefault();
@@ -972,12 +1093,340 @@ function onKeydown(event) {
   }
 }
 
+// ── A line that is not the bar's own (SPEC 27.5) ──────────────────────
+// The line keeps its own listeners: Enter asks the assistant, typing resizes
+// it. One capture-phase keydown listener on the line's root reads the keys
+// first and takes only what moves the choice or runs a row; Escape, Tab and
+// everything else go on to the line untouched.
+
+/** A line that begins with ">" is a command line: never asked (the lead's rule). */
+const isCommandLine = (text) => String(text || '').trimStart().startsWith('>');
+
+/**
+ * The keys on the attached line's root, in the capture phase. Arrow keys
+ * move the choice while rows are shown; Enter is taken only when a row runs
+ * (one chosen with the arrows, or the default by omnibarEnter.js), or on a
+ * command line (lineEnter). Keys held with Cmd, Ctrl or Alt are the line's:
+ * Cmd+Enter asks, except on a command line, where it does nothing.
+ */
+function onLineKeydown(event) {
+  const field = attached.value?.line;
+  if (!field || event.target !== field) return;
+  if (event.isComposing || event.keyCode === 229 || screenIsOwned()) return;
+  const take = () => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  if (event.altKey || event.ctrlKey || event.metaKey) {
+    if (event.key === 'Enter' && isCommandLine(field.value)) take();
+    return;
+  }
+  const chips = open.value ? strip.value?.chips || [] : [];
+  if (inStrip.value && !chips.length) inStrip.value = false;
+  if (event.key === 'Enter') {
+    if (event.shiftKey) return;
+    lineEnter(field, { take, repeat: event.repeat });
+  } else if (event.shiftKey || !open.value) {
+    return;
+  } else if (inStrip.value && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    take();
+    stepChip(event.key === 'ArrowRight', chips, field);
+  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (!items.value.length && !chips.length) return;
+    // In a line of several lines the arrows move the caret between them;
+    // only from the first line (Up) or the last (Down) do they move the choice.
+    if (!inStrip.value && caretHasLineBeyond(field, event.key === 'ArrowUp')) return;
+    take();
+    moveChoice(event.key === 'ArrowDown', chips);
+  }
+}
+
+/**
+ * Enter (or his Send) on the attached line: a chosen row or chip runs, or
+ * the default row by omnibarEnter.js; otherwise the line asks, unless it is
+ * a command line: then Enter chooses its first row (shown as chosen, nothing
+ * runs) so that a second Enter runs it, and with no row it does nothing.
+ * `take` is called when the line must not hear it.
+ */
+function lineEnter(field, { take, repeat = false }) {
+  const chips = open.value ? strip.value?.chips || [] : [];
+  const chip = inStrip.value ? chips[chipIndex.value] : null;
+  const row = chip || !open.value ? null : items.value[active.value];
+  if (chip || (row && row.kind !== 'none')) {
+    take();
+    // A held Enter does not run the same row twice.
+    if (!repeat && !busy.value) runFromLine({ row, chip }, { viaKey: true });
+    return;
+  }
+  if (!isCommandLine(field.value)) return;
+  take();
+  const first = open.value ? items.value.findIndex((item) => item.kind !== 'none') : -1;
+  if (first < 0 || repeat) return;
+  inStrip.value = false;
+  active.value = first;
+}
+
+/**
+ * His Send on a command line is Enter there (never asked); his Stop, while
+ * an answer is on its way (his root's data-turn), stays his.
+ */
+function onLineSubmit(event) {
+  const held = attached.value;
+  if (!held || screenIsOwned() || !isCommandLine(held.line.value)) return;
+  if (['thinking', 'speaking'].includes(held.root.dataset?.turn)) return;
+  lineEnter(held.line, {
+    take: () => {
+      event.preventDefault();
+      event.stopPropagation();
+    },
+  });
+}
+
+/** Whether the field holds a line above (`up`) or below the caret. */
+function caretHasLineBeyond(field, up) {
+  const { value, selectionStart: start, selectionEnd: end } = field;
+  if (typeof start !== 'number') return false;
+  return up ? value.slice(0, start).includes('\n') : value.slice(end ?? start).includes('\n');
+}
+
+/**
+ * What a row or chip acts on, without its verb ("Paris", not "Go to
+ * Paris"): for a sentence about it (resolveLine's and the event's
+ * `subject`).
+ */
+function subjectOf(row) {
+  if (/^sel-/.test(row?.kind || '')) return selected.value?.title || row.label;
+  return reader.value.subject(row);
+}
+
+/**
+ * Run a row or chip for the attached line, by Enter or a click: the line is
+ * emptied (and told so with an input event, so its owner resizes it), the
+ * row runs as choose() runs it, and the window hears
+ * JARVIS_EVENTS.rowRan (the omnibar store) with `{ kind, label, subject }`.
+ */
+function runFromLine({ row = null, chip = null }, { viaKey = false } = {}) {
+  const field = attached.value?.line;
+  if (!field || screenIsOwned() || (!chip && (!row || row.kind === 'none'))) return;
+  const win = field.ownerDocument?.defaultView || globalThis;
+  field.value = '';
+  field.dispatchEvent(new win.Event('input', { bubbles: true }));
+  if (chip) chooseChip(chip, { viaKey });
+  else void choose(row, { viaKey });
+  win.dispatchEvent(
+    new win.CustomEvent(JARVIS_EVENTS.rowRan, {
+      detail: chip ? { kind: chip.kind, label: chip.name, subject: chip.name } : { kind: row.kind, label: row.label, subject: subjectOf(row) },
+    }),
+  );
+}
+
+/** A click on a row: the bar runs it, or the attached line does. */
+function pick(item) {
+  if (lineAttached.value) runFromLine({ row: item });
+  else choose(item);
+}
+/** A click on a chip, likewise. */
+function pickChip(chip) {
+  if (lineAttached.value) runFromLine({ chip });
+  else chooseChip(chip);
+}
+
+// The attached line's listeners, off again on detach and unmount.
+let releaseLine = null;
+watch(
+  attached,
+  (next, previous) => {
+    if (previous) {
+      releaseLine?.();
+      releaseLine = null;
+      // Lookups still on their way answer nobody now.
+      clearTimeout(placesTimer);
+      placesAbort?.abort();
+      clearTimeout(villagesTimer);
+      // The list has left `rows`: the Teleport moves it and its two anchors
+      // to its next place, or removes them. What the host keeps there stays.
+      // Back to the bar as it was: an empty field without focus.
+      query.value = '';
+      focused.value = false;
+      dismissed.value = false;
+      error.value = '';
+      navigated.value = false;
+      chosenKey.value = null;
+      inStrip.value = false;
+      chipIndex.value = 0;
+    }
+    if (next) releaseLine = holdLine(next);
+  },
+  { flush: 'post', immediate: true },
+);
+
+
+/** Read the attached line: its text, its focus and its keys. */
+function holdLine({ line: field, root }) {
+  const read = () => {
+    query.value = field.value;
+    dismissed.value = false;
+    navigated.value = false;
+    chosenKey.value = null;
+    inStrip.value = false;
+    chipIndex.value = 0;
+  };
+  const onFocus = () => {
+    focused.value = true;
+    dismissed.value = false;
+    navigated.value = false;
+    inStrip.value = false;
+    layerRevision.value++;
+  };
+  const onBlur = () => {
+    focused.value = false;
+  };
+  // Text an input method is still composing is read when it is committed.
+  const onLineInput = (event) => {
+    if (!event.isComposing) edited(field.value);
+  };
+  // The rows follow the line's true value. Its owner sends or empties it by
+  // setting the value, which fires no input event (his form's submit, Enter
+  // that ran no row, a held take's words, Escape): the value is read again
+  // once his own listener has run (these listeners are in the bubble phase,
+  // after his) and once more on the next frame.
+  const win = field.ownerDocument?.defaultView || globalThis;
+  const reread = () => {
+    if (attached.value?.line === field && field.value !== query.value) edited(field.value);
+  };
+  const later = win.requestAnimationFrame ? (fn) => win.requestAnimationFrame(fn) : (fn) => win.setTimeout(fn, 16);
+  const cancel = win.requestAnimationFrame ? (id) => win.cancelAnimationFrame(id) : (id) => win.clearTimeout(id);
+  let frame = 0;
+  const rereadSoon = () => {
+    reread();
+    if (frame) return;
+    frame = later(() => {
+      frame = 0;
+      reread();
+    });
+  };
+  const onRootKeydown = (event) => {
+    if (event.key === 'Enter' || event.key === 'Escape') rereadSoon();
+  };
+  field.addEventListener('input', onLineInput);
+  field.addEventListener('compositionend', onLineInput);
+  field.addEventListener('focus', onFocus);
+  field.addEventListener('blur', onBlur);
+  root.addEventListener('keydown', onLineKeydown, true);
+  root.addEventListener('submit', onLineSubmit, true);
+  root.addEventListener('keydown', onRootKeydown);
+  root.addEventListener('submit', rereadSoon);
+  win.addEventListener(JARVIS_EVENTS.heard, rereadSoon);
+  read();
+  if (field.ownerDocument?.activeElement === field) onFocus();
+  else focused.value = false;
+  return () => {
+    field.removeEventListener('input', onLineInput);
+    field.removeEventListener('compositionend', onLineInput);
+    field.removeEventListener('focus', onFocus);
+    field.removeEventListener('blur', onBlur);
+    root.removeEventListener('keydown', onLineKeydown, true);
+    root.removeEventListener('submit', onLineSubmit, true);
+    root.removeEventListener('keydown', onRootKeydown);
+    root.removeEventListener('submit', rereadSoon);
+    win.removeEventListener(JARVIS_EVENTS.heard, rereadSoon);
+    if (frame) cancel(frame);
+    frame = 0;
+  };
+}
+
+// The attached line tells assistive technology about the list, as the bar's
+// own field does: the list it controls while one shows, and the row (or
+// chip) Enter picks. Nothing else of the line is touched, and both go on
+// detach and unmount.
+const activeOption = computed(() =>
+  open.value ? (inStrip.value ? `gev-omnibar-chip-${chipIndex.value}` : items.value[active.value] ? `gev-omnibar-item-${active.value}` : null) : null,
+);
+let describedLine = null;
+function describeLine(field, { list = null, option = null } = {}) {
+  for (const [name, value] of [['aria-controls', list], ['aria-activedescendant', option]]) {
+    if (value) field.setAttribute(name, value);
+    else field.removeAttribute(name);
+  }
+}
+watch(
+  [() => attached.value?.line || null, () => (open.value ? 'gev-omnibar-list' : null), activeOption],
+  ([field, list, option]) => {
+    if (describedLine && describedLine !== field) describeLine(describedLine);
+    describedLine = field;
+    if (field) describeLine(field, { list, option });
+  },
+  { flush: 'post', immediate: true },
+);
+onBeforeUnmount(() => {
+  if (describedLine) describeLine(describedLine);
+  describedLine = null;
+});
+
+// Words that were heard (the store's resolveLine): the same rows and the
+// same Enter rule as for a typed line under an attached line, without
+// touching the line or the list.
+const heardLookups = new Set();
+let mounted = true;
+const notResolved = () => new DOMException('The line was not resolved.', 'AbortError');
+
+/** The place suggestions for heard words, waited for at most `waitMs`. */
+function lookUpHeard(asked, { signal, waitMs }) {
+  const controller = new AbortController();
+  heardLookups.add(controller);
+  const stop = () => controller.abort();
+  signal?.addEventListener('abort', stop, { once: true });
+  let timer;
+  return new Promise((resolve, reject) => {
+    timer = setTimeout(stop, Math.max(0, Number(waitMs) || 0));
+    controller.signal.addEventListener('abort', () => (signal?.aborted ? reject(notResolved()) : resolve([])), { once: true });
+    suggester.suggest(asked, { signal: controller.signal }).then(
+      (found) => resolve(found.slice(0, 3)),
+      () => resolve([]),
+    );
+  }).finally(() => {
+    clearTimeout(timer);
+    heardLookups.delete(controller);
+    signal?.removeEventListener('abort', stop);
+    controller.abort();
+  });
+}
+
+async function resolveHeard(text, { signal, waitMs = 1500 } = {}) {
+  if (signal?.aborted) throw notResolved();
+  const typed = String(text || '').trim();
+  const asked = typed && suggester.enabled && lineMayLookUp(typed) ? reader.value.placeQuery(typed) : null;
+  // The place lookup and the bundled names (for a line that is a known
+  // place), each waited for at most `waitMs`.
+  let timer;
+  const [found] = await Promise.all([
+    asked ? lookUpHeard(asked, { signal, waitMs }) : [],
+    Promise.race([loadBundled(), new Promise((resolve) => (timer = setTimeout(resolve, Math.max(0, Number(waitMs) || 0))))]),
+  ]).finally(() => clearTimeout(timer));
+  if (signal?.aborted) throw notResolved();
+  if (!mounted) return { ran: false };
+  const { rows, defaultIndex } = reader.value.outsideRows(typed, rowsFor(typed, found), { knownPlace });
+  const row = rows[defaultIndex];
+  if (!row || row.kind === 'none' || screenIsOwned()) return { ran: false };
+  const done = choose(row, { viaKey: true, quiet: true }).then((ok) => ok === true);
+  return { ran: true, kind: row.kind, label: row.label, subject: subjectOf(row), done };
+}
+onMounted(() => omnibarStore.connectResolver(resolveHeard));
+onBeforeUnmount(() => {
+  mounted = false;
+  if (omnibarStore.resolver === resolveHeard) omnibarStore.connectResolver(null);
+  releaseLine?.();
+  releaseLine = null;
+  for (const controller of heardLookups) controller.abort();
+});
+
 // `/` from anywhere outside a text input, or ⌘K on a Mac (Ctrl+K elsewhere),
 // focuses the field. Ctrl+K on a Mac is left to the text field it is in.
 const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
 function onGlobalKeydown(event) {
   // With voice on the field is hidden: the shortcut does not focus it.
-  if (event.defaultPrevented || event.isComposing || voiceOn.value || screenIsOwned() || !input.value?.getClientRects().length) return;
+  // Without the bar's own field (fieldless, or a line attached) it is off.
+  if (!bar.value || event.defaultPrevented || event.isComposing || voiceOn.value || screenIsOwned() || !input.value?.getClientRects().length) return;
   // An open modal dialog, or focus inside any dialog (the guide), keeps its
   // keys: the shortcut does not pull focus out of it.
   const doc = globalThis.document;
@@ -1027,7 +1476,7 @@ watch(
 </script>
 
 <template>
-  <section id="gev-omnibar" :class="{ 'has-results': showResults }" :aria-label="t('Search')">
+  <section v-if="bar" id="gev-omnibar" :class="{ 'has-results': showResults }" :aria-label="t('Search')">
     <div class="omnibar-field">
       <span class="omnibar-edge" aria-hidden="true"></span>
       <UiIcon class="omnibar-search-icon" name="search" :size="null" />
@@ -1047,8 +1496,8 @@ watch(
         :aria-busy="String(busy)"
         :aria-invalid="showFeedback ? 'true' : undefined"
         :aria-describedby="showFeedback ? 'omnibar-error' : undefined"
-        :aria-label="t('Search places, layers and things on the map, or ask GEV')"
-        :placeholder="t('Search places, layers, flights… or ask GEV  ·  > for commands')"
+        :aria-label="jarvisOn ? t('Search places, layers and things on the map, or ask Jarvis') : t('Search places, layers and things on the map, or ask Mixantir')"
+        :placeholder="jarvisOn ? t('Search places, layers, flights… or ask Jarvis  ·  > for commands') : t('Search places, layers, flights… or ask Mixantir  ·  > for commands')"
         :value="query"
         @input="onInput"
         @compositionend="onInput"
@@ -1057,11 +1506,13 @@ watch(
         @blur="focused = false"
       />
       <kbd class="omnibar-kbd" aria-hidden="true">{{ shortcut }}</kbd>
-      <UiButton class="omnibar-mic" :pressed="voiceOn" pressed-class="active" :disabled="!voice.controls" :label="t('Talk to GEV')" @click="onMic(true)">
+      <UiButton class="omnibar-mic" :pressed="voiceOn" pressed-class="active" :disabled="!voice.controls" :label="jarvisOn ? t('Talk to Jarvis') : t('Talk to Mixantir')" @click="onMic(true)">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
       </UiButton>
     </div>
-    <div v-show="showResults" ref="results" class="omnibar-results" :class="{ 'has-feedback': showFeedback }">
+  </section>
+  <Teleport v-if="bar || lineAttached" defer :to="attached ? attached.rows : '#gev-omnibar'">
+    <div v-show="showResults" ref="results" class="omnibar-results" :class="{ 'has-feedback': showFeedback, 'jarvis-rows': lineAttached }">
       <p id="omnibar-error" v-show="showFeedback" role="alert">{{ feedback }}</p>
     <ul v-if="open" id="gev-omnibar-list" class="omnibar-list" role="listbox" :aria-label="t('Suggestions')">
       <li v-if="strip" class="omnibar-strip" role="group" :aria-label="strip.title">
@@ -1078,7 +1529,7 @@ watch(
             :aria-selected="String(inStrip && index === chipIndex)"
             :aria-current="chip.pressed ? 'true' : undefined"
             @mousedown.prevent
-            @click="chooseChip(chip)"
+            @click="pickChip(chip)"
           >
             <UiIcon :name="chip.icon" :size="null" />{{ chip.name }}
           </UiButton>
@@ -1093,7 +1544,7 @@ watch(
         :class="[`omnibar-item--${item.kind}`, { active: !inStrip && index === active }]"
         :aria-selected="String(!inStrip && index === active)"
         @mousedown.prevent
-        @click="choose(item)"
+        @click="pick(item)"
         @mousemove="inStrip = false"
       >
         <UiIcon v-if="item.icon" class="omnibar-item-icon" :name="item.icon" :size="null" />
@@ -1105,7 +1556,7 @@ watch(
       <p v-show="noCommand" role="status">{{ t('No matching command') }}</p>
       <p v-show="privateNote" role="status">{{ t('Looks private, so nothing is searched or sent') }}</p>
     </div>
-  </section>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -1161,6 +1612,18 @@ watch(
 }
 #gev-omnibar-input::placeholder { color: rgba(199, 225, 231, 0.65); }
 #gev-omnibar-input:focus-visible { outline: none !important; }
+/* A sentence longer than the field ends in an ellipsis. Chrome draws none in
+   a focused field, so there the sentence's end fades out instead of being
+   cut through a letter. */
+#gev-omnibar-input { text-overflow: ellipsis; }
+#gev-omnibar-input:focus:placeholder-shown {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+}
+#gev-omnibar-input:focus:placeholder-shown:dir(rtl) {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 2rem), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 2rem), transparent);
+}
 .omnibar-kbd {
   flex: none;
   padding: 0.12rem 0.38rem;

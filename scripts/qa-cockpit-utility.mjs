@@ -110,6 +110,14 @@ try {
       });
       return;
     }
+    if (url.origin === new URL(appUrl).origin && url.pathname === '/api/vessels/status') {
+      request.respond({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ hasKey: true, status: 'live' }),
+      });
+      return;
+    }
     if (url.origin === new URL(appUrl).origin && url.pathname === '/api/vessels') {
       request.respond({
         status: 200,

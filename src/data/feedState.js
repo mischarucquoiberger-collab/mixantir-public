@@ -53,3 +53,18 @@ export function layerFeedState(stats = {}) {
   if (state.partial === true) return 'partial';
   return 'nominal';
 }
+
+/**
+ * A lit layer that is only waiting for its key: guidance, not a fault. A key
+ * the provider refused, or a source that is unavailable, is not waiting.
+ * @param {object} layer Row from the layer manager's getAll().
+ * @returns {boolean}
+ */
+export function layerAwaitsKey(layer = {}) {
+  return (
+    layer.enabled === true &&
+    layer.stats?.keyRequired === true &&
+    layer.stats?.keyRejected !== true &&
+    layer.stats?.sourceUnavailable !== true
+  );
+}

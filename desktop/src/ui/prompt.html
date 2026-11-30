@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'"
+    />
+    <title>Mixantir</title>
+    <link rel="stylesheet" href="prompt.css" />
+    <script src="prompt.js" defer></script>
+  </head>
+  <body>
+    <form id="sheet" autocomplete="off">
+      <h1 data-role="title"></h1>
+      <p class="message" data-role="message"></p>
+      <input data-role="value" type="text" spellcheck="false" />
+      <p class="error" data-role="error" hidden></p>
+      <div class="buttons">
+        <button type="button" data-action="cancel">Cancel</button>
+        <button type="submit" data-action="ok" class="primary">OK</button>
+      </div>
+    </form>
+  </body>
+</html>

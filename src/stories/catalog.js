@@ -180,7 +180,7 @@ function sceneContext(recipe) {
     ...(own.area ? { area: own.area } : {}),
     ...(own.tMinMs != null ? { tMinMs: own.tMinMs, tMaxMs: own.tMaxMs } : {}),
     description:
-      own.description ?? msg('A GEV scene, played on the live globe.'),
+      own.description ?? msg('A Mixantir scene, played on the live globe.'),
     places: own.places ?? [],
     moments: own.moments ?? [],
     // The layers' own names on the legend.
@@ -236,7 +236,7 @@ function shippedStory(recipe) {
     sceneId: recipe.id,
     kind: 'gev',
     title: recipe.title,
-    creator: 'GEV',
+    creator: 'Mixantir',
     tags: Object.entries(recipe.layers ?? {})
       .filter(([, on]) => on)
       .map(([id]) => id),
@@ -255,7 +255,7 @@ const describe = (scene) =>
     ? msg(
         'A draft, not saved as a story yet. Use SAVE TO STORIES in AUTHORING to save it.',
       )
-    : msg('A scene you made in GEV, played on the live globe.');
+    : msg('A scene you made in Mixantir, played on the live globe.');
 
 /**
  * A scene the person saved to Stories (SceneDirector.storyScenes()). Its

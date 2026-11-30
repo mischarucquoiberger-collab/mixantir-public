@@ -1,0 +1,30 @@
+<!doctype html>
+<!--
+  The launch overlay (SPEC 6 and 10): the opening video, the logo and the
+  loading page, above the app window while the server and the page start.
+  Everything it shows comes from generated/intro/ (scripts/intro-bundle.mjs).
+  Policy: scripts, styles, images and media only from the app's own files;
+  nothing else (the lettering is inline SVG, which needs no image source).
+  Styles set from script (element.style, the Web Animations API) are not
+  governed by style-src, so no 'unsafe-inline' is needed. Classic script
+  only: Vite scans every .html under the project for module scripts.
+-->
+<html
+  lang="en"
+  data-mx-assets="../../generated/intro/"
+  data-mx-media="../../generated/intro/media/"
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mixantir</title>
+    <link rel="stylesheet" href="../../generated/intro/intro.css" />
+  </head>
+  <body bgcolor="#000000">
+    <script src="../../generated/intro/overlay.js"></script>
+  </body>
+</html>

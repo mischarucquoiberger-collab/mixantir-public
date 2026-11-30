@@ -150,3 +150,104 @@ test('with credentials, the photoreal base loads through the globe port', async 
   await scene.mapStackController.setStack('photoreal');
   assert.equal(renderer.globe.isGlobeVisible(), false);
 });
+
+test('a keyless map setup is not a failed photoreal load', async () => {
+  const { isKeylessPhotorealSetup } = await import('./scene.js');
+  assert.equal(
+    isKeylessPhotorealSetup({
+      googleApiKey: '',
+      cesiumToken: undefined,
+      googleTokens: { offered: false },
+    }),
+    true,
+  );
+  assert.equal(
+    isKeylessPhotorealSetup({
+      googleApiKey: '  ',
+      cesiumToken: ' ',
+      googleTokens: { offered: false },
+    }),
+    true,
+  );
+  for (const input of [
+    { googleApiKey: 'k', googleTokens: { offered: false } },
+    { cesiumToken: 'ion', googleTokens: { offered: false } },
+    { googleTokens: { offered: true } },
+    { googleTokens: { token() {} } },
+    { googleTokens: null },
+  ])
+    assert.equal(isKeylessPhotorealSetup(input), false, JSON.stringify(input));
+});
+
+test('a keyless start warns of nothing and names no failure on the loader', async (t) => {
+  const { globeMapEngine } = await import('../maps/globeEngine.js');
+  const engine = {
+    ...globeMapEngine,
+    loadPhotoreal: async () => ({
+      tileset: null,
+      route: 'none',
+      errors: [new Error('Google 3D tokens are not offered')],
+    }),
+  };
+  const recorder = () => {
+    const texts = [];
+    return {
+      texts,
+      loaderStatus: {
+        set textContent(value) {
+          texts.push(value);
+        },
+        get textContent() {
+          return texts.at(-1) ?? '';
+        },
+      },
+    };
+  };
+  const warn = t.mock.method(console, 'warn', () => {});
+  const info = t.mock.method(console, 'info', () => {});
+
+  const quiet = recorder();
+  const { scene } = await startOnStub(t, {
+    mapOptions: { engine },
+    googleTokens: { token: async () => null, offered: false },
+    loaderStatus: quiet.loaderStatus,
+  });
+  assert.equal(
+    warn.mock.calls.filter((call) =>
+      String(call.arguments[0]).includes('Google 3D Tiles unavailable'),
+    ).length,
+    0,
+  );
+  assert.equal(
+    quiet.texts.filter((text) => text.includes('Google 3D Tiles unavailable'))
+      .length,
+    0,
+  );
+  assert.equal(
+    info.mock.calls.filter((call) => /keyless globe/.test(call.arguments[0]))
+      .length,
+    1,
+  );
+  assert.equal(scene.tileset, null);
+  assert.equal(scene.mapStackController.getActiveId(), 'esri-imagery');
+
+  const loud = recorder();
+  await startOnStub(t, {
+    mapOptions: { engine },
+    googleTokens: { token: async () => null, offered: true },
+    loaderStatus: loud.loaderStatus,
+  });
+  assert.equal(
+    warn.mock.calls.filter(
+      (call) =>
+        call.arguments[0] ===
+        '[Init] Google 3D Tiles unavailable, using the keyless globe:',
+    ).length,
+    1,
+  );
+  assert.ok(
+    loud.texts.includes(
+      'Google 3D Tiles unavailable (Google 3D tokens are not offered). Loading the keyless globe...',
+    ),
+  );
+});

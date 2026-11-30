@@ -6,6 +6,7 @@ import {
   normalizeAllocationStrategy,
 } from './data/detectionPolicy.js';
 import { clampScopeTerminusPct } from './scopeMask.js';
+import { addressHashOpensAtStart } from './startState.js';
 import { worldClock as pageWorldClock } from './time/worldClock.js';
 import { clampScopeFeatherPct } from './scopeMaskPolicy.js';
 import {
@@ -173,8 +174,14 @@ export class ShareLinkManager {
       parseSharePath(window.location.pathname)?.code ??
       null;
     this._initialShareCode = null;
+    // On a reload the hash is the live view this app wrote there itself, the
+    // last session rather than a request: the start (startState.js) wins.
     const state =
-      code === null ? this._parseShareHash(hash) : this._parseShareCode(code);
+      code === null
+        ? addressHashOpensAtStart()
+          ? this._parseShareHash(hash)
+          : null
+        : this._parseShareCode(code);
     if (!state) return null;
     // A share decides which library entries are on, as it does for core
     // layers: one without `lib` switches none on.

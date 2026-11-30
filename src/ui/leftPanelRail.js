@@ -30,6 +30,16 @@ function desktopOmnibarDock(documentRef) {
 }
 
 /**
+ * Remove the classes that are there. (classList.remove rewrites the class
+ * attribute even when none of them was there, which observers see as a
+ * change.)
+ */
+function dropClasses(element, names) {
+  for (const name of names)
+    if (element.classList.contains(name)) element.classList.remove(name);
+}
+
+/**
  * Measure and place the left panel rail for one synchronous layout pass.
  * The caller owns scheduling, obstacle selection, disclosure preferences and
  * persistence. Auto-collapse is presentation only and reports through callbacks.
@@ -76,15 +86,18 @@ export function layoutLeftPanelRail({
   // Keep this desktop lane engine from fighting those dedicated rules.
   const isMobile = windowRef.matchMedia('(max-width: 720px)').matches;
   if (isMobile) {
-    stack.classList.remove('layout-focus');
-    stack.classList.remove('layout-tail');
+    // Only what changes is written: the layout controller lays the stack
+    // out again on every change of its classes, so a pass that rewrote the
+    // same ones would run again every frame and keep the globe drawing.
+    dropClasses(stack, ['layout-focus', 'layout-tail']);
     stack.style.removeProperty('--left-stack-safe-top');
     stack.style.removeProperty('--left-stack-safe-bottom');
     stack.style.removeProperty('--left-stack-centered-height');
     stack.style.removeProperty('--panel-rail-offset');
     stack.style.removeProperty('--panel-rail-lift');
-    stack.classList.remove('layout-exclusive');
-    stack.dataset.layoutMode = 'mobile';
+    dropClasses(stack, ['layout-exclusive']);
+    if (stack.dataset.layoutMode !== 'mobile')
+      stack.dataset.layoutMode = 'mobile';
     settleSideAccordion({ panels, enabled: false, onCollapse });
     for (const panel of panels) {
       panel.removeAttribute('aria-hidden');

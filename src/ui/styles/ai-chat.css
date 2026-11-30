@@ -597,6 +597,7 @@
   color: var(--text-secondary);
   font: 0.6rem var(--font-mono);
   letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 #gev-chat-expand-reply {
   display: grid;
@@ -783,7 +784,7 @@
   height: 1.75rem;
   margin: 0.4rem 0 0;
   border-radius: 0.45rem;
-  background: #10242e url('/logo.svg') center / 1.45rem 1.45rem no-repeat;
+  background: #000 url('/logo.svg') center / 1.45rem 1.45rem no-repeat;
   font-size: 0;
   letter-spacing: 0;
 }
@@ -1382,11 +1383,12 @@ body[data-assistant-docked='true'] #right-context-rail {
   display: none;
 }
 .gev-voice-mini-who {
-  flex: 0 0 2.25rem;
+  flex: 0 0 3.5rem;
   padding-top: 0.15rem;
   color: var(--text-secondary);
   font: 0.6rem var(--font-mono);
   letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 .gev-voice-mini p > span:last-child {
   display: -webkit-box;

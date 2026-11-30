@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "pixelCount": 60000,
+  "keys": 12,
+  "canonical": {
+    "xMin": -3.854,
+    "xMax": 3.854,
+    "yMin": -2.9,
+    "yMax": 1.6,
+    "cols": 185,
+    "rows": 108,
+    "pitch": 0.041667
+  },
+  "timing": {
+    "releaseStart": 0.55,
+    "arriveBy": 4.05,
+    "protoRadius": 0.8
+  },
+  "files": {
+    "keys": "flight_keys.f32",
+    "timing": "flight_timing.f32"
+  },
+  "fps": 60,
+  "blender": "5.2.1",
+  "generated": "2026-11-30T19:00:28Z",
+  "extras": {
+    "interpolation": "uniform Catmull-Rom on (rho, theta, z), end neighbours extrapolated",
+    "reconstruction": {
+      "meanError": 0.00614,
+      "maxError": 0.08701,
+      "p99PixelMaxError": 0.06121,
+      "turnsMean": 0.31124,
+      "turnsMax": 1.53042,
+      "zMax": 2.52858,
+      "simZMax": 2.54669
+    },
+    "sim": {
+      "Drag": 6.0,
+      "Lookahead": 0.12,
+      "Ease": 2.0,
+      "Ease Linear": 0.3,
+      "Omega Max": 10.0,
+      "Vortex Core": 0.22,
+      "Spin Falloff": 1.4,
+      "Arms": 2.0,
+      "Arm Pitch": 3.2,
+      "Arm Strength": 0.8,
+      "Arm Speed": 0.8,
+      "Arm Pull": 1.3,
+      "Turbulence": 0.45,
+      "Turb Scale": 2.0,
+      "Turb Drift": 0.35,
+      "Turb Z": 0.35,
+      "Swell Pow": 1.2,
+      "Iris Radius": 0.95,
+      "Iris Open": 0.55,
+      "Iris Full": 1.2,
+      "Iris Close": 1.45,
+      "Iris Shut": 1.95
+    },
+    "sectors": 48
+  }
+}

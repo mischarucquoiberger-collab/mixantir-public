@@ -80,6 +80,35 @@ function renderLoopSwitch(widget, ready = () => true) {
   };
 }
 
+/**
+ * The options the turning model is made with. Its dynamic environment map is
+ * off: Cesium keeps ONE backlog of environment-map commands for every scene
+ * on the page (`DynamicEnvironmentMapManager._nextFrameCommandQueue`, at most
+ * log2 of the largest cube map per frame), and whichever scene updates a
+ * model next takes the backlog into its own frame. With models on the globe,
+ * the preview's backlog was run on the globe's WebGL context: 14 commands
+ * whose textures and programs belong to the preview's context (the console's
+ * "framebufferTexture2D: object does not belong to this context",
+ * "drawElements: no valid shader program in use", then "glClear: Framebuffer
+ * is incomplete"), and the preview's specular mip levels were never drawn.
+ * The preview has no globe or sky to reflect, so it lights from the scene's
+ * light and the default image-based lighting instead.
+ * @param {{gltf: Uint8Array|ArrayBuffer, basePath?: string,
+ *   customShader: Cesium.CustomShader, origin: Cesium.Cartesian3}} options
+ */
+export function previewModelOptions({ gltf, basePath, customShader, origin }) {
+  return {
+    gltf,
+    basePath,
+    customShader,
+    modelMatrix: Cesium.Transforms.eastNorthUpToFixedFrame(origin),
+    // A light rim so the mesh reads against the dark card.
+    silhouetteColor: Cesium.Color.WHITE.withAlpha(0.3),
+    silhouetteSize: 1,
+    environmentMapOptions: { enabled: false },
+  };
+}
+
 const reducedMotion = () =>
   globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
 
@@ -251,15 +280,9 @@ function modelPreview(
     loop.sync();
   };
 
-  Cesium.Model.fromGltfAsync({
-    gltf,
-    basePath,
-    customShader: shader,
-    modelMatrix: Cesium.Transforms.eastNorthUpToFixedFrame(origin),
-    // A light rim so the mesh reads against the dark card.
-    silhouetteColor: Cesium.Color.WHITE.withAlpha(0.3),
-    silhouetteSize: 1,
-  }).then((made) => {
+  Cesium.Model.fromGltfAsync(
+    previewModelOptions({ gltf, basePath, customShader: shader, origin }),
+  ).then((made) => {
     if (!widget) {
       made.destroy();
       return;

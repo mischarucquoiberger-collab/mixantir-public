@@ -60,6 +60,12 @@ export function createPlayback({ state: layerState, services, parts, source }) {
       if (layerState._tuningAwaitingStationId === layerState._audioStationId)
         parts.tuningNoise.clearRadioTuningNoise({ emit: false });
       parts.presentation.emitState();
+      // The element is not in the document, so its play event reaches no
+      // listener of the page: the opening's song, if it still plays on the
+      // web page, hears of the radio from this event and gives way to it
+      // (src/intro/director.js).
+      if (!audio.muted && audio.volume > 0)
+        globalThis.dispatchEvent?.(new Event('gev:app-sound'));
     });
     audio.addEventListener('pause', () => {
       if (layerState._audio !== audio) return;

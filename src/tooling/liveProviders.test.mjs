@@ -416,6 +416,10 @@ test('AIS preview route ingests through the socket, returns tracks and disposes 
   }
   const data = JSON.parse(res.body);
   assert.equal(data.status, 'live');
+  assert.deepEqual(
+    JSON.parse((await request('/api/vessels', '/status')).body),
+    { hasKey: true, status: 'live' },
+  );
   assert.equal(data.rows[0].mmsi, '123456789');
   assert.equal(data.rows[0].heading, null);
   const history = await request('/api/vessels', '/track?mmsi=123456789');
@@ -947,4 +951,21 @@ test('OpenSky 5xx retains dated last-good data, cancels error bodies and cools d
     assert.match(JSON.parse(response.body).error, /OpenSky/);
   }
   assert.equal(calls, 1);
+});
+
+test('the vessels status route says whether a key is set', async (t) => {
+  environment(t, { AISSTREAM_API_KEY: undefined });
+  const plugin = providers.aisLiveProxy();
+  t.after(() => plugin.closeBundle());
+  const request = install(plugin);
+  const status = await request('/api/vessels', '/status');
+  assert.equal(status.statusCode, 200);
+  assert.equal(status.headers['cache-control'], 'no-store');
+  assert.deepEqual(JSON.parse(status.body), {
+    hasKey: false,
+    status: 'missing-key',
+  });
+  const rows = await request('/api/vessels');
+  assert.equal(rows.statusCode, 503);
+  assert.equal(JSON.parse(rows.body).status, 'missing-key');
 });

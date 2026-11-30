@@ -88,3 +88,29 @@ test('an empty 204 response explicitly means no Google token is available', asyn
   assert.equal(await tokens.token(), null);
   assert.deepEqual(calls, [GOOGLE_TOKEN_PATH]);
 });
+
+test('a source says whether the server offers tokens once it has asked', async () => {
+  const none = createGoogleTokenSource({
+    fetchImpl: async () => new Response(null, { status: 204 }),
+  });
+  assert.equal(none.offered, null);
+  assert.equal(await none.token(), null);
+  assert.equal(none.offered, false);
+
+  const now = 1_000_000;
+  const some = createGoogleTokenSource({
+    fetchImpl: async () => offer('first', now + 900_000),
+    now: () => now,
+  });
+  assert.equal(some.offered, null);
+  assert.equal(await some.token(), 'first');
+  assert.equal(some.offered, true);
+
+  const broken = createGoogleTokenSource({
+    fetchImpl: async () => {
+      throw new TypeError('offline');
+    },
+  });
+  assert.equal(await broken.token(), null);
+  assert.equal(broken.offered, false);
+});

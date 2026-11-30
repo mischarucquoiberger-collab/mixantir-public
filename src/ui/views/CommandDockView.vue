@@ -12,6 +12,9 @@ import { usePointerReticleStore } from '../stores/pointerReticle.js';
 import { useVoiceStore } from '../stores/voice.js';
 import PhoneTabBar from './panels/PhoneTabBar.vue';
 import VoiceControl from './panels/VoiceControl.vue';
+import JarvisDock from './panels/JarvisDock.vue';
+import JarvisStage from './panels/JarvisStage.vue';
+import { jarvisEnabled } from '../../jarvis/enabled.js';
 
 // VisualSettings publishes the active style and the map source controls
 // their chip row; until they do, the dock shows its initial markup. A style
@@ -54,6 +57,10 @@ const dockOrder = computed(() => {
       ? ['location', 'control']
       : ['control', 'location'];
 });
+
+// Jarvis's place in the dock (SPEC 27.3) and his entrance's stage (SPEC
+// 24.3, decision 7); with JARVIS_ENABLED false neither is rendered.
+const jarvisOn = jarvisEnabled();
 
 // Where the user pointed while a voice turn is live (PointerReticle).
 const { reticles } = storeToRefs(usePointerReticleStore());
@@ -161,6 +168,8 @@ function selectMapSource(chip) {
     </div>
   </div>
   </template>
+  <JarvisDock v-if="jarvisOn" />
+  <JarvisStage v-if="jarvisOn" />
   <PhoneTabBar />
   <Teleport to="body">
     <div v-for="reticle in reticles" :key="reticle.owner.key" class="gev-pointer-reticle" aria-hidden="true" :hidden="!reticle.visible" :data-target="reticle.target" :style="{ left: `${reticle.left}px`, top: `${reticle.top}px` }"></div>

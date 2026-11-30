@@ -38,8 +38,10 @@ export function createHover({ state: layerState, services, parts, source }) {
     const record = cameraId ? layerState._recordById.get(cameraId) : null;
     // Hovering the active camera or a camera that already has a card is a
     // no-op; video feeds stay icon-only until activated (ambient tier is
-    // stills-only — same rule as the LOD selection).
+    // stills-only — same rule as the LOD selection). With LIVE ONLY on no
+    // camera gets a hover card (no still on the map, SPEC 22.9).
     const eligible =
+      layerState._liveOnly !== true &&
       !!record &&
       cameraId !== layerState._activeCameraId &&
       !layerState._cardIds.has(cameraId) &&

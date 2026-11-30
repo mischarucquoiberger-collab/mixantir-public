@@ -196,6 +196,110 @@ test('actual control default remains opt-out; panel markup has unique controlled
   );
 });
 
+test('a missing key heads the error tray as a key note, other errors as a system error', async (t) => {
+  const view = mountVoiceView(t);
+  const ui = createVoiceControl({ store: useVoiceStore(view.pinia) });
+  t.after(() => ui.remove());
+  ui.update('root', { status: 'error', errorDismissed: false });
+  ui.update('error', {
+    text: 'Needs OPENAI_API_KEY — add it in Provider Settings',
+    hint: false,
+    missingKey: true,
+  });
+  await view.settle();
+  assert.equal($('.gev-voice-error-tray').getAttribute('data-kind'), 'key');
+  assert.equal($('.gev-voice-error-header span').textContent, 'KEY REQUIRED');
+  ui.update('error', { text: 'ICE failed', hint: true, missingKey: false });
+  await view.settle();
+  assert.equal($('.gev-voice-error-tray').hasAttribute('data-kind'), false);
+  assert.equal(
+    $('.gev-voice-error-header span').textContent,
+    'VOICE SYSTEM ERROR',
+  );
+});
+
+test('a typed chat without a key heads the tray Chat · KEY REQUIRED in amber; other chat errors stay Chat · ERROR', async (t) => {
+  const view = mountVoiceView(t);
+  const ui = createVoiceControl({ store: useVoiceStore(view.pinia) });
+  t.after(() => ui.remove());
+  ui.update('root', { status: 'error', errorDismissed: false });
+  const note = 'Needs OPENAI_API_KEY — add it in Provider Settings';
+  ui.update('error', {
+    text: note,
+    typed: true,
+    hint: false,
+    missingKey: true,
+  });
+  await view.settle();
+  assert.equal($('.gev-voice-error-tray').getAttribute('data-kind'), 'key');
+  assert.equal(
+    $('.gev-voice-error-header span').textContent,
+    'Chat · KEY REQUIRED',
+  );
+  assert.equal($('#gev-voice-error-detail').textContent, note);
+  assert.equal($('.gev-voice-error-hint').hidden, true);
+  ui.update('error', {
+    text: 'Could not connect. Try again.',
+    typed: true,
+    hint: true,
+    missingKey: false,
+  });
+  await view.settle();
+  assert.equal($('.gev-voice-error-tray').hasAttribute('data-kind'), false);
+  assert.equal($('.gev-voice-error-header span').textContent, 'Chat · ERROR');
+});
+
+test('a typed chat key refusal reaches the tray as a key note through the session commands', async (t) => {
+  const f = mounted(t, { view: true });
+  const adapter = f.instances[0];
+  adapter.getStartOptions = () => ({ textOnly: true });
+  await f.commands.session.start({ textOnly: true });
+  const note = 'Needs OPENAI_API_KEY — add it in Provider Settings';
+  adapter.hooks.emit({
+    type: 'state',
+    state: 'error',
+    detail: note,
+    missingKey: true,
+  });
+  await f.settle();
+  assert.equal(f.ui.state.error.missingKey, true);
+  assert.equal(f.ui.state.error.text, note);
+  assert.equal($('.gev-voice-error-tray').getAttribute('data-kind'), 'key');
+  adapter.hooks.emit({ type: 'state', state: 'error', detail: 'Busy' });
+  await f.settle();
+  assert.equal(f.ui.state.error.missingKey, false);
+  assert.equal($('.gev-voice-error-tray').hasAttribute('data-kind'), false);
+});
+
+test('the key-note tray carries no red: its DISMISS button and glow are amber too', () => {
+  const css = readFileSync(
+    new URL('../../ui/styles/command-dock-trays.css', import.meta.url),
+    'utf8',
+  ).replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+    selector: m[1].replace(/\s+/g, ' ').trim(),
+    body: m[2].replace(/\s+/g, ' ').trim(),
+  }));
+  const keyRules = rules.filter((r) =>
+    r.selector.includes("[data-kind='key']"),
+  );
+  const red = /rgba\(255, (92, 110|143, 157|220, 224)/;
+  for (const r of keyRules) assert.doesNotMatch(r.body, red, r.selector);
+  const tray = keyRules.find(
+    (r) =>
+      r.selector === "#command-dock .gev-voice-error-tray[data-kind='key']" &&
+      r.body.includes('box-shadow'),
+  );
+  assert.ok(tray, 'the key tray overrides the red glow');
+  assert.match(tray.body, /rgba\(255, 190, 82, 0\.08\)/);
+  const dismiss = keyRules.find((r) =>
+    r.selector.endsWith('.gev-voice-error-dismiss'),
+  );
+  assert.ok(dismiss, 'the key tray overrides the DISMISS colours');
+  assert.match(dismiss.body, /border-color: rgba\(255, 210, 122, 0\.32\)/);
+  assert.match(dismiss.body, /color: rgba\(255, 236, 205, 0\.72\)/);
+});
+
 test('actual binder/card has launcher toggle, Settings tab toggle, focus and disabled Preview', async (t) => {
   const { ui, commands, settle } = mounted(t, { view: true });
   await settle();

@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import { t } from '../../../i18n/index.js';
 import { useGlobeActionsStore } from '../../stores/globeActions.js';
 import GlobeCompass from './GlobeCompass.vue';
+import CameraWallButton from './CameraWallButton.vue';
 import UiButton from '../../kit/UiButton.vue';
 import UiIcon from '../../kit/UiIcon.vue';
 
@@ -33,5 +34,6 @@ const tilted = computed(() => Boolean(camera.value?.tilted));
   <UiButton id="reset-globe-view" :aria-label="resetBusy ? t('Resetting to full globe view') : t('Reset to full globe view')" :title="t('Reset camera and return to full globe view')" @click="act('reset')">
     <UiIcon name="public" :size="null" />
   </UiButton>
+  <CameraWallButton />
 </nav>
 </template>

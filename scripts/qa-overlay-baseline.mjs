@@ -180,6 +180,14 @@ async function installDeterministicDevEndpoints(page) {
       });
       return;
     }
+    if (url.pathname === '/api/vessels/status') {
+      await request.respond({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ hasKey: true, status: 'live' }),
+      });
+      return;
+    }
     if (url.pathname === '/api/vessels') {
       await request.respond({
         status: 200,

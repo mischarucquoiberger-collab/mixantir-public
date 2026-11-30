@@ -491,9 +491,22 @@ async function main() {
     }
 
     await section('show-policy', async () => {
+      // The card no longer opens by itself: a fresh profile without the
+      // switch shows none, and the page has dropped it once the app is up.
       await open(page);
+      const quiet = await page.evaluate((sel) => ({
+        loaded: !!window.__godsEyeView?.styleManager,
+        present: !!document.querySelector(sel),
+        visible: !!document.querySelector(sel)?.classList.contains('visible'),
+      }), LAUNCHER);
+      record('a fresh profile without ?welcome=1 shows no card',
+        quiet.loaded && !quiet.present && !quiet.visible,
+        `loaded=${quiet.loaded} present=${quiet.present} visible=${quiet.visible}`);
+
+      // Asked for with ?welcome=1, a fresh profile gets it.
+      await open(page, { query: '?welcome=1', errorSink: consoleErrors });
       const freshVisible = await launcherVisible(page);
-      record('a fresh session gets the launcher', freshVisible);
+      record('?welcome=1 opens the launcher on a fresh profile', freshVisible);
       if (freshVisible) shots.push(await shoot(page, 'launcher-desktop'));
 
       const focused = await page.evaluate(() => document.activeElement?.hasAttribute('data-first-run-next') ?? false);
@@ -532,16 +545,16 @@ async function main() {
       record('ESC writes the SESSION flag only', state.session === 'dismissed' && state.durable === null,
         `session=${state.session} durable=${state.durable}`);
 
-      // Same session, reload → stays gone. Also non-vacuous: it only means
-      // anything if this session had seen the launcher in the first place.
+      // Same session, reload without the switch → stays gone. Non-vacuous:
+      // it only means anything if this session had seen the launcher.
       await open(page, { clearAll: false, clearSession: false });
-      record('a reload in the same session does not re-nag',
+      record('a reload without the switch stays quiet',
         freshVisible && !(await launcherVisible(page)),
         freshVisible ? 'seen this session, stayed away on reload' : 'never appeared, so the check is empty');
 
-      // New session (sessionStorage cleared, localStorage kept) → back.
-      await open(page, { clearAll: false, clearSession: true });
-      record('the next fresh session gets it again', await launcherVisible(page));
+      // The switch outranks the session dismissal.
+      await open(page, { clearAll: false, clearSession: false, query: '?welcome=1', errorSink: consoleErrors });
+      record('?welcome=1 opens it again past the session dismissal', await launcherVisible(page));
 
       // Checkbox → durable suppression.
       await page.click('[data-first-run-suppress]');
@@ -559,7 +572,7 @@ async function main() {
       await open(page, { clearAll: false, clearSession: true, query: "?welcome=1", errorSink: consoleErrors });
       record('?welcome=1 replays past durable suppression', await launcherVisible(page));
       await open(page, { query: '?welcome=0' });
-      record('?welcome=0 suppresses a fresh session', !(await launcherVisible(page)));
+      record('?welcome=0 shows no card on a fresh profile', !(await launcherVisible(page)));
 
       // Share links bypass entirely.
       await open(page, { hash: '#lat=30.2672&lon=-97.7431&alt=2500' });
@@ -720,7 +733,7 @@ async function main() {
       const el = document.querySelector('#first-run-launcher [data-first-run-stories]');
       return el ? { tag: el.tagName, href: el.getAttribute('href'), target: el.getAttribute('target') } : null;
     });
-    record('the GEV Stories card offers an in-app BROWSE STORIES button',
+    record('the Mixantir Stories card offers an in-app BROWSE STORIES button',
       button?.tag === 'BUTTON' && button.href === null && button.target === null,
       JSON.stringify(button));
     const pagesBefore = (await browser.pages()).length;

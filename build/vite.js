@@ -163,6 +163,45 @@ export function apiResponseHeadersPlugin() {
   };
 }
 
+/**
+ * vite-plugin-cesium as it is, except that the built page loads the 3D
+ * engine's script (5.7 MB, which the plugin puts at the top of <head>) with
+ * `defer`, right after the opening's flags.js: in front, it held the parser
+ * and with it the first picture until it had arrived. Deferred, it still
+ * runs before the app's module (deferred scripts and modules run in
+ * document order once the page is parsed). A page without flags.js, and
+ * the dev server (no script tag), are left as they are. SPEC 11.10 point 61.
+ * @param {object} plugin the plugin vite-plugin-cesium returns
+ */
+export function deferCesiumScript(plugin) {
+  const original = plugin?.transformIndexHtml;
+  if (typeof original !== 'function') return plugin;
+  const flags = /<script src="[^"]*\/intro\/flags\.js"><\/script>/;
+  return {
+    ...plugin,
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, context) {
+        const tags = original.call(this, html, context) ?? [];
+        const script = tags.find(
+          (tag) =>
+            tag.tag === 'script' &&
+            /\/cesium\/Cesium\.js$/.test(tag.attrs?.src ?? ''),
+        );
+        if (!script || !flags.test(html)) return tags;
+        return {
+          html: html.replace(
+            flags,
+            (tag) =>
+              `${tag}\n  <script defer src="${script.attrs.src}"></script>`,
+          ),
+          tags: tags.filter((tag) => tag !== script),
+        };
+      },
+    },
+  };
+}
+
 /** Build browser assets with explicit inputs; never load environment or providers. */
 export function createBrowserViteConfig({
   plugins = [],
@@ -183,7 +222,7 @@ export function createBrowserViteConfig({
       apiResponseHeadersPlugin(),
       // Next, so no provider route answers a Host the server does not allow.
       hostCheckPlugin(),
-      cesium(),
+      deferCesiumScript(cesium()),
       // Application views are Vue single-file components.
       vue(VUE_PLUGIN_OPTIONS),
       ...plugins,

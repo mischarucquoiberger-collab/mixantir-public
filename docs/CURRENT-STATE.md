@@ -1,4 +1,25 @@
-# God's Eye View Current State
+# Mixantir Current State
+
+**Renamed to Mixantir (November 26, 2026).** The product is now called
+Mixantir (MIXANTIR in capitals): the page texts in all 13 languages, the
+assistant's name, what the voice and chat models are told, the MCP panel, the
+share text, the web manifest, terminal messages and these documents. Mixantir
+is based on God's Eye View by Bilawal Sidhu (MIT licence); upstream links,
+LICENSE, copyright lines and the changelog history keep that name, and the
+first-run card says "The studio behind God's Eye View". Technical names did not
+change, because saved state and outside contracts depend on them: the project
+folder and the package names `gods-eye-view` and `gods-eye-view-desktop` (tests
+import the package by name, and the Mac app finds its project by it), the Mac
+app's bundle id `local.godseyeview.desktop` (macOS ties privacy grants to it),
+storage keys such as `godsEyeView.*`, `gev:*` and `gev.*` (saved settings and
+scenes survive), the `GEV_*` environment variables (existing `.env` files keep
+working), the MCP ids (`gods-eye-view`, `ui://gods-eye-view/globe`, the tool
+`show_in_gods_eye_view`), log prefixes such as `[GEV Realtime]`, and the client
+names and User-Agent strings sent to data providers (services register or
+rate-limit by them). The first-run card's God mode keeps its name: it names a
+mode, not the product.
+
+The opening video and loading page: see [docs/INTRO.md](INTRO.md).
 
 An aircraft (civil or military) faces its reported ground track, else its
 true heading (readsb `true_heading`). With neither, it faces the way its own
@@ -702,8 +723,8 @@ open/close and focus moves are imperative.
 ## Stories — November 13, 2026
 
 A Stories button (top right, `#hStories`) opens Explore: a feed of stories
-over GEV's own globe with their pins, then a Story screen with a
-timeline, chapters and context. Every GEV page loads only what the
+over Mixantir's own globe with their pins, then a Story screen with a
+timeline, chapters and context. Every Mixantir page loads only what the
 closed state needs: the boot shell (`src/stories/boot.js`), the store,
 `StoriesView.vue` with the Stories button, first-visit popup and
 back-to-story toast, and their styles (`stories-entry.css`). The screens
@@ -717,17 +738,17 @@ Close steps back over those entries, so Back afterwards does not reopen it,
 and share links carry the Stories screen and place. Explore links use
 `stories=explore` and optionally `selectedStory`. Player links use `story`
 and optionally `storyTime` in milliseconds, opening paused at that time.
-GEV's share link keeps
+Mixantir's share link keeps
 `history.state` when it rewrites the hash, so Stories' entries survive.
 
-Every story is a GEV scene, played on the person's own globe through
+Every story is a Mixantir scene, played on the person's own globe through
 `SceneDirector`, with its labels, embedded media, A/B imagery split (marked
-`data-globe-overlay`) and data-pack cards kept while the rest of GEV is
+`data-globe-overlay`) and data-pack cards kept while the rest of Mixantir is
 hidden. Explore lists the scenes the person saved to Stories from AUTHORING
 first (`SceneDirector.storyScenes()`, refreshed on every `stories-changed`),
 then the person's other scenes with a shot as drafts
 (`SceneDirector.draftScenes()`, marked DRAFT), then the
-scenes GEV ships with a camera path while they are in the project
+scenes Mixantir ships with a camera path while they are in the project
 (`SceneDirector.hasScene`). Zero-shot drafts can be reopened or deleted
 from the scene selector in AUTHORING after a reload. A saved scene brings the card image and topics
 picked for it in AUTHORING; the topic chips use AUTHORING's tag names and
@@ -749,7 +770,7 @@ drawn frame, written straight to the pin's transform, and hidden behind the
 globe (`query.isOccluded`); the pins ask for no frames of their own. Card
 images are drawn from the keyless Esri World Imagery tiles around the
 story's place (`src/stories/thumbs.js`: the same Web Mercator tiles, from
-the same host, that GEV's Esri map draws, read as images) unless the scene
+the same host, that Mixantir's Esri map draws, read as images) unless the scene
 has its own; with any other map stack than Esri Satellite
 (`mapStackController.getActiveId()`) the card shows its placeholder, and a
 card drawn from Esri earlier is dropped. AUTHORING captures thumbnails only
@@ -757,7 +778,7 @@ on a ready Esri World Imagery stack and embeds the imagery credit in the
 exported image. A shot
 tied to an anchor rather than a place pins the whole-globe view.
 
-A shipped story's context comes from what GEV knows about it
+A shipped story's context comes from what Mixantir knows about it
 (`src/stories/catalog.js`): what it shows, the place each shot goes, and,
 for each layer it turns on, what the layer shows and the data sources
 DATA_SOURCES.md lists for it. The Nepal story carries the event pack's own
@@ -765,7 +786,7 @@ facts and sources (Vantor imagery and the GeoPera reconstruction, CC BY-NC
 4.0), and its key moments are the chapters that show them. Topic chips and
 region choices are the ones the listed stories carry. Closing Stories after
 a story played puts AUTHORING's own selection back;
-Open in GEV leaves the story's scene selected there. Entering Stories
+Open in Mixantir leaves the story's scene selected there. Entering Stories
 cancels in-flight Authoring work before it captures the view it will
 restore. Dragging the timeline previews the time, and releasing
 it seeks the globe once. Play after a pause, a seek or a paused link goes on
@@ -783,8 +804,8 @@ started again on Close: the camera and the world clock (`src/time/worldClock.js`
 live, or the time it showed, playing on as if never paused) come back, a
 follow or orbit does not. While Stories is open it owns the keyboard (`src/stories/keyboard.js`):
 a key pressed in Stories stops at its root, and a key pressed anywhere else
-stops at the window, so none of GEV's document-level shortcuts act behind it,
-except on a playing GEV scene's own on-globe controls (`data-globe-overlay`);
+stops at the window, so none of Mixantir's document-level shortcuts act behind it,
+except on a playing Mixantir scene's own on-globe controls (`data-globe-overlay`);
 the capture-phase listeners (hold Space to talk, a surface's Tab trap, the
 wildlife card's Escape) check `body.stories-mode` themselves. "Open Stories"
 works from voice or typed AI chat. Entering Stories ends active or pending
@@ -811,34 +832,34 @@ focus). History steps back over Stories' entries; once that lands (or after
 knows) and the share link writes the live view again. Back out of Stories
 re-applies it the same way, and Back to Explore from a story re-applies it
 once the scene has torn down, with the address still naming only Stories.
-"Open in GEV" (GEV scene stories only) closes the
+"Open in Mixantir" (Mixantir scene stories only) closes the
 same way but keeps the place and look: nothing is put back, the scene and its
 current shot are selected (`SceneDirector.selectShot`) and the Scenes panel
 opens for authoring; Back then goes to the page before Stories. A Close or
 open made while a traversal is landing runs once it has landed; a second Back
-to Explore is ignored. Reopening Stories while a closed GEV scene is still
+to Explore is ignored. Reopening Stories while a closed Mixantir scene is still
 tearing down keeps the view from before Stories as the one Close restores.
 Inside an inline embed Stories is not offered: the URL and history are the
 host's.
 
-The Stories button sits left of whatever holds GEV's top-right corner: the
+The Stories button sits left of whatever holds Mixantir's top-right corner: the
 ACTIVE STYLE readout (`#style-indicator`), or an element marked with
 `data-stories-corner` (with or beside the readout; one added after Stories
-mounts is found within 20 s). On GEV's phone layout,
+mounts is found within 20 s). On Mixantir's phone layout,
 where neither shows, it is icon-only under the corner-actions column
 (`#corner-actions`), aligned with its right edge. The first-visit popup
 is a labelled region that does not take focus. The story page's rail offers
-Open in GEV and Share only. Share on Explore reopens the list with the same
+Open in Mixantir and Share only. Share on Explore reopens the list with the same
 shipped story selected. A story link opens paused at the shared
 point on its timeline. A scene of the person's own (saved or draft)
 shows as theirs ("You") and has no Share: the project lives on this device,
 so a link to it would open nothing elsewhere; a link to a story that is not
-here opens Explore and says so. GEV's own credit line stays on screen throughout, inside the
+here opens Explore and says so. Mixantir's own credit line stays on screen throughout, inside the
 Stories map while a scene plays (`creditPlacement` in
 `src/stories/format.js`): `stories.css` places the renderer's own credit
 display (`#cesium-credits`) and the application's credit line
 (`#gev-credits`, `src/ui/creditsView.js`, with its list opening above it)
-alike, and exempts both from the rule that hides GEV's chrome.
+alike, and exempts both from the rule that hides Mixantir's chrome.
 
 ## Utilities panel — October 29, 2026
 
@@ -1040,12 +1061,12 @@ physical side as the cockpit's other windows do. The phone keeps its own
 cockpit layout, with the Display and Radio launchers as before, and edge mode
 does not apply in the cockpit.
 
-## God's Eye View in conversations — October 2, 2026
+## Mixantir in conversations — October 2, 2026
 
-Tool answers that can be shown in God's Eye View include a view: camera, layers,
+Tool answers that can be shown in Mixantir include a view: camera, layers,
 style, map, marks and an aircraft or satellite to follow, written in the
 share-link format (`gods-eye-view/view`). `show_in_gods_eye_view` shows a view as live
-God's Eye View inside clients that display MCP Apps, and as a link everywhere.
+Mixantir inside clients that display MCP Apps, and as a link everywhere.
 The panel runs the app's panel build (`npm run build:panel`, served at
 `/panel/`) and loads it, with its data, through the MCP server, so it works
 in Claude Desktop and in the Codex and ChatGPT desktop apps with a local
@@ -1617,7 +1638,8 @@ announces the reason.
 Automatic Voice Preview uses output from the active mounted provider, including late replies that may answer an older request. Manual panel choices remain until genuine local input rearms automatic presentation. Preview stays off when disabled, remains hidden in Cockpit, and retires on Stop or provider replacement. Display events do not grant command authority.
 
 Typed chat sits beside voice in the dock. Chat replies are silent and never
-request microphone access. The first message connects with the selected
+request microphone access (with Jarvis off; with Jarvis on the panel is
+History, headed so, and his answers are spoken). The first message connects with the selected
 provider and runs the same map actions as voice through each provider's text
 API: OpenAI uses `OPENAI_CHAT_MODEL` (default `gpt-4.1-mini`) and needs an API
 key; Gemini sends a text-only `generateContent` request with
@@ -1635,9 +1657,14 @@ OpenAI chat can only bill `OPENAI_API_KEY`, so while `GEV_PREFER_CODEX_OAUTH`
 pins OpenAI to ChatGPT OAuth it answers `503` with code `CODEX_OAUTH_REQUIRED`
 instead; Gemini chat is unaffected. An upstream `429` or `503` keeps its status
 and passes on a `Retry-After` given in seconds, capped at an hour; the chat
-names the wait, and a throttled reply carries code `RATE_LIMITED`. A refused
-key or account stops reaching the provider for a minute, unless the configured
-key changes: `API_KEY_REJECTED` for a `401` or Gemini's `400` with reason
+names the wait, and a throttled reply carries code `RATE_LIMITED`. The one
+exception is the day's ceiling of calls to the model while Jarvis is on
+(`JARVIS_CHAT_DAILY_REQUESTS`): its `429` carries `"limit": "day"` beside the
+code, so the chat and Jarvis both say "Today's questions are used up. Ask me
+again tomorrow." and Jarvis offers no Try again; the per-minute guard and a
+provider's own `429` carry no `limit`. A refused key or account stops reaching
+the provider for a minute, unless the configured key changes:
+`API_KEY_REJECTED` for a `401` or Gemini's `400` with reason
 `API_KEY_INVALID`, `ACCESS_DENIED` for a `403`, and `QUOTA_EXCEEDED` for
 OpenAI's `429` `insufficient_quota`. Each refusal answers `502` with its code,
 and the chat shows a matching message.
@@ -1663,7 +1690,7 @@ voice panel's close turns voice off. Opening chat or closing the voice panel
 also clears a voice error left on the dock. Asking the assistant from chat to open
 Voice Settings or Voice Preview puts chat away, minimized or not, and shows the
 voice panel; the typed conversation and its running reply carry on, and the
-chat button brings them back.
+chat button brings them back (Jarvis off; with Jarvis on, History).
 
 Contacts nearest-aircraft follow-ups retain the snapshot's distance basis even
 after the camera moves. An explicit new scope replaces that basis. Provider
@@ -2352,7 +2379,7 @@ without `baro_rate` reports its GNSS rate as `geom_rate`, which is used instead.
 `src/data/aircraftEmergency.js` derives one status per poll from the Mode A
 squawk (7500 unlawful interference, 7600 radio failure, 7700 general emergency)
 and the readsb ADS-B emergency/priority field where present. Higher severity
-wins, with ADS-B taking a tie. GEV treats `minfuel` and `lifeguard` as priorities;
+wins, with ADS-B taking a tie. Mixantir treats `minfuel` and `lifeguard` as priorities;
 `general`, `unlawful`, `nordo` and `downed` are emergency statuses.
 
 Civil and military fleet billboards, 3D models and Cockpit dots turn red for
@@ -2525,7 +2552,7 @@ hint), PREVIEW (PLAY, STOP, NEXT) and SAVE & SHARE (a row of Stories tag chips;
 the thumbnail preview, CAPTURE THUMBNAIL and SAVE TO STORIES on one row; then
 EXPORT, IMPORT, RUN LOG, then the EDIT DETAILS / SHARE SCENE row). On load the
 project's first scene and its first shot are selected, and deleting the
-selected scene selects the first scene again. Stories' "Open in GEV" selects a
+selected scene selects the first scene again. Stories' "Open in Mixantir" selects a
 scene and shot through `SceneDirector.selectShot`, and the picker follows.
 With no scene at all (an imported empty project), CAPTURE SHOT asks for a name
 as NEW SCENE does, creates the scene and captures into it; the director's
@@ -4236,7 +4263,7 @@ which embeds the MAP_KEY.
 
 > **2026-08-23 — first-run mission launcher** (`src/firstRunExperience.js`,
 > `#first-run-launcher`, styles in `src/ui/styles/first-run.css`). After startup
-> settles, a fresh session gets three steps: mode introduction, a starting
+> settles, the launcher (when asked for) shows three steps: mode introduction, a starting
 > mission, then quick tips and links. God mode is available; Analyst is
 > marked coming soon. **Space Missions · Environmental · Explore
 > manually** are the starting choices, with Explore selected by default; Live
@@ -4248,7 +4275,7 @@ which embeds the MAP_KEY.
 > non-modal. The last step links out to the GitHub repository and
 > its author's channels (YouTube, X, Instagram, LinkedIn, bilawal.ai) and
 > halfpixel.ai; each opens in a new tab with `rel="noopener noreferrer"`, and
-> the addresses live in `FIRST_RUN_LINKS` (`src/firstRunCopy.js`). The GEV
+> the addresses live in `FIRST_RUN_LINKS` (`src/firstRunCopy.js`). The Mixantir
 > Stories card's BROWSE STORIES button closes the card (a session dismissal,
 > like Skip) and opens the in-app Stories Explore view, keeping the Stories
 > announcement hidden while Stories loads. Next and Back preserve that selection without starting
@@ -4274,7 +4301,7 @@ which embeds the MAP_KEY.
 > is present — everyone gets the same tile.
 >
 > Keyless, the honest surface is the **layer row**, which reads
-> `UNAVAILABLE · NASA FIRMS · LIVE · KEY REQUIRED`. Its control also names the
+> `NASA FIRMS · LIVE · KEY REQUIRED` under an amber `KEY REQUIRED` chip. Its control also names the
 > key: hovering it, and its accessible name, read
 > `Needs FIRMS_MAP_KEY — add it in Provider Settings`. A layer declares which
 > key it needs as a key-registry id and reports `stats.keyRequired` while that
@@ -4303,6 +4330,11 @@ which embeds the MAP_KEY.
 > hand and by voice ("infrastructure mode" is still mapped). Do not re-add the
 > tile before the bundled-infra globe-LOD declutter lands — that is the real
 > fix, and it is post-launch work.
+>
+> **Superseded 2026-11-29:** the launcher no longer opens by itself, not
+> even at the first start; only `?welcome=1` opens it (never on a share link,
+> with `?welcome=0` or on an embedded globe), and the stored flags described
+> below are still written but no longer read.
 >
 > **Show policy — it is NOT one-shot.** Precedence, highest first: a share link
 > never sees it → `?welcome=0` suppresses → `?welcome=1` replays (past both
@@ -6088,7 +6120,7 @@ its criteria cannot be silently ignored.
 | FIRMS Active Fires ▲                 | NASA FIRMS live (VIIRS ×2 NRT + MODIS NRT, trailing 24h)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `src/data/firmsHeatmap.js`                                                                                                                                | `/api/firms` (`FIRMS_MAP_KEY`)                                                                                               | 10 min (proxy TTL 30 min)                                                                                                   |
 | Street Level 📷                      | Mapillary street-level imagery (vector tiles, Graph API, MapillaryJS)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `src/layers/streetLevel/` via `src/app/layers/streetLevel.js`                                                                                             | `/api/mapillary/status`, `/api/mapillary/tiles/coverage/{z}/{x}/{y}` (`MAPILLARY_CLIENT_TOKEN`)                              | camera-driven (320 ms debounce, ≤9 tiles, server memory cache 24 h)                                                         |
 | Wind 🌬                               | NOAA GFS 10 m wind (keyless, 0.25°→1° grid; animated particles)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `src/data/wind.js`                                                                                                                                        | `/api/wind`                                                                                                                  | 1 h (forecast cycle)                                                                                                        |
-| GNSS Integrity 📡 (`gnss-integrity`) | adsb.lol point snapshot, low navigation accuracy binned per H3 res-4 hexagon (GEV NIC/NACp threshold + gpsjam.org grid, formula and bands, keyless, ODbL)                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `src/layers/gnss/` via `src/app/layers/gnss.js`                                                                                                           | `/api/gnss-integrity`                                                                                                        | camera-driven (600 ms debounce, minimum 2.5 s between reads) + 60s poll (server cache 60 s; 30 min rolling window)          |
+| GNSS Integrity 📡 (`gnss-integrity`) | adsb.lol point snapshot, low navigation accuracy binned per H3 res-4 hexagon (God's Eye View NIC/NACp threshold + gpsjam.org grid, formula and bands, keyless, ODbL)                                                                                                                                                                                                                                                                                                                                                                                                                                       | `src/layers/gnss/` via `src/app/layers/gnss.js`                                                                                                           | `/api/gnss-integrity`                                                                                                        | camera-driven (600 ms debounce, minimum 2.5 s between reads) + 60s poll (server cache 60 s; 30 min rolling window)          |
 | S2 GhostMaps 👻 (`s2-ghostmaps`)     | S2 Underground's public GhostMaps repository on GitHub (KMZ intel products, keyless, CC BY-NC-SA 4.0)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `src/layers/ghostMaps/` via `src/app/layers/ghostMaps.js`                                                                                                 | `/api/ghostmaps/catalog`, `/api/ghostmaps/events` (server-sent events), `/api/ghostmaps/file/{product}`                      | branch head checked every 15 s; new commits pushed to the page; 5 min catalog backstop                                      |
 | Sea Marks ⚓ (`sea-marks`)           | OpenSeaMap seamark raster tiles (keyless; CC BY-SA 2.0 tiles, OSM data ODbL)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `src/data/osmOverlays.js`                                                                                                                                 | — (browser-direct tiles)                                                                                                     | on view (Cesium tile requests; no polling)                                                                                  |
 | Ski Pistes ⛷ (`ski-pistes`)          | OpenSnowMap piste raster tiles (keyless; CC BY-SA tiles, OSM data ODbL; no bulk download)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `src/data/osmOverlays.js`                                                                                                                                 | — (browser-direct tiles)                                                                                                     | on view (Cesium tile requests; no polling)                                                                                  |
@@ -6120,7 +6152,7 @@ age comes from the upstream snapshot and is preserved in the row and voice stats
 Snapshots older than 30 minutes or without a source timestamp are refused.
 Disable/destroy cancels pending requests, timers, subscriptions and primitives.
 
-The GEV classifier remains unvalidated; anomalies do not confirm interference.
+The God's Eye View classifier remains unvalidated; anomalies do not confirm interference.
 See [method, provenance and limits](../DATA_SOURCES.md#gnss-integrity), including
 MLAT-positioned GPS loss, derived-field exclusions and the NIC 0 exception.
 `scripts/qa-gnss.mjs` covers live freshness, bands, built primitives, camera/globe
@@ -6156,7 +6188,7 @@ shared 360°/flat and captured-since filters (relative days, so a link keeps its
 meaning), one viewer host and one on-globe credit per active provider. Each
 provider draws in one colour (`PROVIDER_COLORS` in
 `src/layers/streetLevel/policy.js`); 360° cones are rings and the selected
-sequence is GEV cyan. Share options: `m` (Mapillary), `r` (the other providers' switches by id,
+sequence is Mixantir cyan. Share options: `m` (Mapillary), `r` (the other providers' switches by id,
 e.g. `google-1` for Street View), `p` (`a`/`p`/`f` panoramas), `s` (since, days). Mapillary, Google
 Street View, KartaView and Panoramax are registered. Without
 `MAPILLARY_CLIENT_TOKEN` (and no Graph proxy) Street Level starts on the first
@@ -6253,7 +6285,7 @@ light several keep the one already on, else the first in chip order
 (`litByParams`; reapplying them never flips). Mapillary, free, is lit by
 default. The chip reads GOOGLE STREET VIEW, and an open panorama's globe
 marker is a Google-blue view cone (`marker: {kind: 'view-cone'}`) in place
-of GEV's amber pin. Its
+of Mixantir's amber pin. Its
 panoramas are all 360° and it draws no coverage, so it declares `filters: []`
 (a provider's `filters` default to both `pano` and `since`): lookups ignore
 the IMAGERY and SINCE filters, and the panel hides each filter row no lit provider
@@ -7922,7 +7954,7 @@ and unreachable upstream (502/504) separately from road geometry.
 
 ### Voice Control (June 2026)
 
-`GEV MIC` button (bottom UI) starts an OpenAI Realtime session over WebRTC:
+The `MIC` button (bottom UI) starts an OpenAI Realtime session over WebRTC:
 
 - **Token flow**: browser fetches a short-lived client secret from `/api/realtime/token`; the Vite middleware uses `OPENAI_API_KEY` by default, or the signed-in local ChatGPT/Codex OAuth access token when OAuth was explicitly selected in Provider Settings, and posts the full session config (instructions, tool schemas, VAD, truncation) to `api.openai.com/v1/realtime/client_secrets`. Both long-lived credentials stay server-side; OAuth minting is loopback-only. SDP exchange goes directly to `api.openai.com/v1/realtime/calls` with the ephemeral token. With no OpenAI key the token route answers `503` with code `API_KEY_MISSING`, and the voice control shows `Needs OPENAI_API_KEY — add it in Provider Settings` in the interface language, reworded on a language change, without the microphone-permission hint.
 - **Session defaults** (env-tunable): model `gpt-realtime-2` (or `gpt-realtime-2.1-mini` when the MINI tier is selected — see the model-tier entry below), voice `marin`, reasoning effort `low`, semantic VAD with low eagerness, no response interruption, context window truncated to ~3,000 post-instruction tokens with 0.5 retention ratio — the conversational window stays short because map state is fetched live per turn.
@@ -7971,7 +8003,7 @@ and unreachable upstream (502/504) separately from road geometry.
   3. **Every count names its scope in words** — "42 in your window", "8 in view", "about 30 within 250 km of Austin" — never a bare number. `analyst_query` returns `scopeLabel` so this is mechanical. Two different numbers with named scopes are not a contradiction.
   4. **The loaded-data caveat is stated once when relevant**: counts cover loaded data, and the flights layer loads where you look (appended to `coverage.note` for radius/view scopes over viewport-loaded layers).
 - **Degradation**: API-key mode without `OPENAI_API_KEY` returns 503 as before. Selecting OAuth without a usable local ChatGPT/Codex sign-in starts the local `codex login` browser flow, polls for the resulting local token, and selects OAuth when sign-in completes. If the Codex login flow cannot start or does not complete, the rest of the app is unaffected.
-- **Login lifecycle and storage**: one pending Codex login is shared by the login and status routes. Process failure, success without readable credentials, and a two-minute timeout each report a clear failure; timeout and server shutdown cancel the owned process. The launcher resolves `CODEX_HOME` before changing directories and refuses a mismatched `CODEX_AUTH_JSON`. GEV reads file credentials only, never writes or refreshes them, and does not require the vendor refresh token. Expired access tokens report `CODEX_OAUTH_REAUTH_REQUIRED`. OAuth status and login routes also use the same-site request gate.
+- **Login lifecycle and storage**: one pending Codex login is shared by the login and status routes. Process failure, success without readable credentials, and a two-minute timeout each report a clear failure; timeout and server shutdown cancel the owned process. The launcher resolves `CODEX_HOME` before changing directories and refuses a mismatched `CODEX_AUTH_JSON`. Mixantir reads file credentials only, never writes or refreshes them, and does not require the vendor refresh token. Expired access tokens report `CODEX_OAUTH_REAUTH_REQUIRED`. OAuth status and login routes also use the same-site request gate.
 - **Auth button focus**: changing voice auth updates the existing controls in place. Enter, Space, and mouse selection keep focus on the auth button; Tab then follows the normal control order. Pending sign-in blocks repeated activation without removing the button from the focus order. Completion does not take focus from another control or discard text in the key fields. `scripts/qa-voice-auth-focus.mjs` checks these paths in Chromium with fixture sign-in responses.
 - **Support boundary**: the local OAuth option is experimental. OpenAI's documented Sign in with ChatGPT plan-sharing inference endpoint is `/v1/responses`; support for third-party reuse of Codex credentials at `/v1/realtime/client_secrets` remains unconfirmed. Technical success does not establish a supported auth or billing contract.
 
@@ -7986,6 +8018,20 @@ and unreachable upstream (502/504) separately from road geometry.
 - A summary asked for before the camera starts moving never paints over the next view: `moveStart` marks the summary dirty and bumps its revision, as `moveEnd` does, aborts the request in flight and stops a reply still typing; neither a reply nor a fallback line (on an error, the 5 s timeout, the abort, or a failed context build) paints once the revision has moved. A dropped request forgets its signature and a timeout counts as a failure, so the next 15 s tick asks again even over the same place. An interrupted typewriter reply also forgets its signature; fully displayed answers remain reusable.
 
 ### Omnibar
+
+While Jarvis is on (SPEC 27), the desktop Omnibar's field, its ⌘K chip, the
+mic and chat buttons and the bar's heading are not in the document: the orb
+is the bar. A press on the orb, Cmd+K or `/` raises it and shows the owner's
+conversation (`src/jarvis/talk/mount.js`) over a dimmed globe: his line, the
+Omnibar's rows as centred lines above it (`src/ui/styles/jarvis-rows.css`;
+the same engine, with a stricter Enter rule: `omnibarEnter.js`
+`lineMayRunOnEnter`), the answers in his voice, and the text
+buttons History (the chat panel) and Voice on / off under the line. His
+column is at most 60ch and narrows to the free band between open side
+panels (never under 30ch). The old bar comes back whole when Jarvis is
+switched off (`JARVIS_ENABLED` in `src/jarvis/enabled.js`, or
+`JARVIS_ENABLED=0` for the server). The rest of this section describes the
+bar in that state.
 
 The desktop Omnibar sits above the footer with the existing mic and chat
 buttons on either side. Suggestions open upward. On phones the Omnibar is
@@ -8044,7 +8090,7 @@ by the mounted table in `src/ui/commandDock.test.mjs`. Only the first row can be
 empty field and a bare `>` have none; the pointer never chooses a row
 (hovering then pressing Enter runs the default, a click runs the row), and
 the arrow keys choose any row. Enter performs an action (a plan, a layer
-switch, a command, Ask GEV) only when the line asks for it outright:
+switch, a command, Ask Mixantir) only when the line asks for it outright:
 
 - the action's own clause starts with a verb from the one list
   (`ACTION_VERB` in `src/ui/omnibarIntent.js`, read in any letter case by
@@ -8073,12 +8119,12 @@ switch, a command, Ask GEV) only when the line asks for it outright:
   verb ("hide", "turn off", "disable") only lists what it could switch;
 - or a data layer's whole shown name or synonym alone, which names that
   layer as a command's label does ("flights", "earthquakes", "Satellite");
-- or, for Ask GEV, it is a real question: it ends with "?" (full-width
+- or, for Ask Mixantir, it is a real question: it ends with "?" (full-width
   "？" and Arabic "؟" too), has a word of two letters or more, and has a
   question's form (below), or two words in a
   non-Latin script; or five Han, Kana or Hangul characters ("what?", "??",
   "N Y?", "New York?", "Truth or Consequences?" and "東京都？" are not:
-  Ask GEV is offered first and Enter runs nothing; small talk such as "what's up" or "how's it going" is never one); or, without "?", it
+  Ask Mixantir is offered first and Enter runs nothing; small talk such as "what's up" or "how's it going" is never one); or, without "?", it
   starts with
   what/where/when/who/why/how/which followed by is, are, was, do, does,
   did, can, could, should, would, will, 's, many, much, far, long or to,
@@ -8086,14 +8132,14 @@ switch, a command, Ask GEV) only when the line asks for it outright:
   "what is", "how to", "who is it"), and is not written as a name (three
   words or more, each capitalised: "Where Is My Mind"). A line starting
   with an auxiliary and a pronoun or determiner (is it, can you, do it…)
-  asks only with "?": without it, Ask GEV is offered first and Enter runs
+  asks only with "?": without it, Ask Mixantir is offered first and Enter runs
   nothing ("can you show me", "is it raining in tokyo"), and with a capital
   after its first two words it is a name and searches the place ("Can You
   Imagine", "Do it Best Hardware"). "Can Tho City" and "Is Kinabalu Park"
   are places. A line
   with a comma and no "?" is a place ("Why, Arizona"), never a question.
   Any other line, small talk and question words included ("why", "help",
-  "what cheer", "List"), still offers the place row first, with Ask GEV
+  "what cheer", "List"), still offers the place row first, with Ask Mixantir
   after it.
 
 A whole layer name with a place after near, in, around, over, across or
@@ -8122,7 +8168,7 @@ stations", "show flights here"); without the switch the line may be a name
 ("Train Station"). A line of more than six words left over as a
 place (ten with a number in it), or of more than eight words that asks for
 nothing outright, is a sentence (pasted text, a remark): it is never sent to
-Photon, Ask GEV is offered, and so is a row that searches the whole line as a
+Photon, Ask Mixantir is offered, and so is a row that searches the whole line as a
 place when picked ("San Miguel de las Piedras Primera Sección"); Enter runs
 neither. A word that is
 both a bundled place's name and, alone, a command, style or layer word
@@ -8135,7 +8181,7 @@ them. Some actions need more: sound (the Radio layer and command),
 clearing the map, closing panels and the cockpit need a verb or their exact
 label ("turn on radio", "close all panels", "enter cockpit"; not "radio near
 tokyo" or "Radio, Tokyo"), and the microphone, sharing the view, resetting
-it and the globe view need their exact label ("Talk to GEV", "Share this
+it and the globe view need their exact label ("Talk to Mixantir", "Share this
 view", "Reset view", "Globe view"; not "mic", "share", "home" or "start
 over").
 Otherwise the place row is the default and moves first ("Thermal,
@@ -8144,7 +8190,7 @@ offered after it; a line with neither ("hi", "NY", "?") runs nothing. "hide ever
 Tokyo. "hide everything except flights" (or "all but", "other than", with
 "turn off", "clear" or "remove") switches off every layer that is on but
 the ones named, on Enter, or says no other layers are on; with a layer to
-keep that is not read, nothing is switched off and only Ask GEV is offered.
+keep that is not read, nothing is switched off and only Ask Mixantir is offered.
 While Space Missions is on, keeping either it or Satellites keeps both,
 since Space Missions draws through Satellites. "remove flights from the
 map" is "remove flights", after hide, remove,
@@ -8160,7 +8206,7 @@ after it ("Goto" is a town). A row chosen with the arrow keys is kept by its key
 arrive above it, and the default comes back if it goes away. After a row
 runs with Enter, the field empties and keeps focus for the next line on
 desktop; a tapped or clicked row lets go of it, and on the phone shell any
-row does (so the keyboard does not stay over the map), and so do Ask GEV, the mic, the cockpit, following, a guided
+row does (so the keyboard does not stay over the map), and so do Ask Mixantir, the mic, the cockpit, following, a guided
 walk, and any row while drawing is on (the draw tool reads Enter, Backspace
 and Esc). Escape closes the list, and on an empty, closed field lets go of
 it, so the app's own keys work again. While voice
@@ -8189,7 +8235,7 @@ with "and" are offered as their own rows. Things loaded on the map that
 match the line are offered too: a callsign, tail number or transponder
 code puts them first, and otherwise the place row keeps the top, so
 "Hamburg" goes to the city before the ship HAMBURG. An unrecognized explicit command
-stays in search. Questions can be sent through Ask GEV, which uses the
+stays in search. Questions can be sent through Ask Mixantir, which uses the
 existing typed chat.
 
 Han, Hangul and Kana names are looked up from two characters (東京), others
@@ -8226,7 +8272,7 @@ its suggestions show, or a recent-place chip that came from them, the
 OpenStreetMap credit shows too; recent chips from the bundled packs credit
 Wikidata. Private text, by `mayBePrivate` in
 `src/search/placeSuggestions.js`, is never sent to Photon, offered as a
-place, searched or sent to GEV; only things already loaded on the map may
+place, searched or sent to Mixantir; only things already loaded on the map may
 match it, locally. The line is read after NFKC, so full-width letters,
 digits and "＠" count, and digits of any script count as digits. It is
 any line with: an "@" with something right on both sides, ending a word,
@@ -8304,7 +8350,7 @@ OTP, 2FA, MFA, CVV and CVC values, "card ending" digits, passphrases,
 recovery or seed phrases (twelve words in a row on the BIP39 English list
 in `src/search/bip39Words.js`, also with commas, numbered, quoted, joined by
 dashes or slashes, or after "my seed is", so a long question or request
-still goes to Ask GEV; twelve with four words for places or for asking about
+still goes to Ask Mixantir; twelve with four words for places or for asking about
 them, such as "park", "airport", "near" or "today", are a list or a request,
 which lets about one phrase in a hundred through), "my secret is …", an email spelled
 out ("john at example dot com", "punto com", or letter by letter), a door,
@@ -8691,7 +8737,7 @@ apply to `public/` assets or built-preview serving.
 - A successful Pinokio install writes the owner-only `pinokio/.installed`
   marker. The nested launcher menu resolves that marker from its own directory:
   an absent marker exposes Install, a present marker exposes Start, and a
-  running server with a captured ready URL exposes Open God's Eye View. That
+  running server with a captured ready URL exposes Open Mixantir. That
   default item uses Pinokio's `popout` option to open the system browser; the
   Server item retains the launcher console. The app's framing headers stay
   unchanged. This does not assume all Pinokio desktop versions enforce those
@@ -9355,7 +9401,7 @@ Superseded road/flow responses cannot publish or refill cleared caches.
 
 ### Optional frame-rate readout
 
-Backtick (`) toggles an FPS readout beneath the title logo. It counts actual
+Backtick (`) toggles an FPS readout beneath the title. It counts actual
 Cesium post-render events over one-second windows and does not request extra
 frames. Typing fields, modified keys and key repeats do not toggle it. The
 readout starts hidden each session and releases its timer and frame listener
@@ -9891,5 +9937,5 @@ their registered providers at request time and are not included in this data
 file. The additive `/api/cctv/sources` metadata includes provider source links,
 browser-only media links, refresh cadence, and location provenance where
 available. When MLIT serves its recognized adjustment image, `/api/cctv/frame`
-returns a God’s Eye maintenance card and `/api/cctv/health` reports the camera
+returns a Mixantir maintenance card and `/api/cctv/health` reports the camera
 as degraded with the provider-adjustment reason.

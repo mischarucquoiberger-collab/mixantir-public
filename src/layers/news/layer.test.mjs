@@ -61,6 +61,7 @@ function fixture(
     reduced = false,
     centre = () => ({ lat: 49, lon: 36 }),
     credits = [],
+    inlineCredits = null,
     now = () => NOW,
     quality,
     pictureCards,
@@ -175,6 +176,17 @@ function fixture(
       credits.push(credit.key);
       return true;
     },
+    ...(inlineCredits
+      ? {
+          showInlineCredit: (_viewer, credit) => {
+            const entry = { ...credit, removed: false };
+            inlineCredits.push(entry);
+            return () => {
+              entry.removed = true;
+            };
+          },
+        }
+      : {}),
     ...(pictureCards ? { pictureCards } : {}),
   });
   // The context store announces selections on `window`, which Node lacks.
@@ -743,6 +755,169 @@ test('a section read from a key the server lacks says which key, and the other s
   assert.equal(hotspotReads, 4, 'a missing key is asked again each refresh');
 });
 
+test('Local waits for its key without asking for reports', async (t) => {
+  const feeds = [];
+  let outlines = 0;
+  const { layer } = fixture(t, {
+    height: 1_000_000,
+    source: {
+      getFeed: async (query) => {
+        feeds.push(query);
+        if (query.at) throw keyError('worldnewsapi');
+        return { reports: [report('inside')], nextBefore: null };
+      },
+      getAreaOutline: async () => {
+        outlines++;
+        return { ...ukraine, localKey: { key: 'worldnewsapi' } };
+      },
+    },
+  });
+  layer.enable();
+  await layer.update();
+  layer.setParams({ filters: { section: 'local' } });
+  await flush();
+  const view = layer.getRowControls().feed;
+  assert.equal(outlines, 1);
+  assert.equal(
+    feeds.some((query) => query.at),
+    false,
+    'no Local read while the server says the key is missing',
+  );
+  assert.equal(view.inView.key.title, 'World News API key required');
+  assert.match(view.inView.key.hint, /WORLDNEWSAPI_KEY/);
+  assert.equal(view.inView.error, null);
+  assert.deepEqual(view.inView.items, []);
+});
+
+test('Local reads its reports once the key has arrived', async (t) => {
+  const feeds = [];
+  let outlines = 0;
+  let keyless = true;
+  const { layer } = fixture(t, {
+    height: 1_000_000,
+    source: {
+      getFeed: async (query) => {
+        feeds.push(query);
+        return {
+          reports: [report('inside', { relevance: 'minor' })],
+          nextBefore: null,
+        };
+      },
+      getAreaOutline: async () => {
+        outlines++;
+        return keyless
+          ? { ...ukraine, localKey: { key: 'worldnewsapi' } }
+          : ukraine;
+      },
+    },
+  });
+  layer.enable();
+  await layer.update();
+  layer.setParams({ filters: { section: 'local' } });
+  await flush();
+  assert.equal(outlines, 1);
+  assert.equal(
+    layer.getRowControls().feed.inView.key.title,
+    'World News API key required',
+  );
+  assert.equal(
+    feeds.some((query) => query.at),
+    false,
+  );
+
+  // The key is set: the next forced refresh reads the outline again, finds
+  // no hint and reads the area's reports.
+  keyless = false;
+  await layer.update();
+  await flush();
+  const view = layer.getRowControls().feed;
+  assert.equal(outlines, 2);
+  assert.equal(
+    feeds.some((query) => query.at),
+    true,
+  );
+  assert.equal(view.inView.key, null);
+  assert.deepEqual(
+    view.inView.items.map((item) => item.id),
+    ['inside'],
+  );
+});
+
+test('a failed outline re-read keeps the key note', async (t) => {
+  const feeds = [];
+  let outlines = 0;
+  let failNext = false;
+  let keyless = true;
+  const { layer } = fixture(t, {
+    height: 1_000_000,
+    source: {
+      getFeed: async (query) => {
+        feeds.push(query);
+        return {
+          reports: [report('inside', { relevance: 'minor' })],
+          nextBefore: null,
+        };
+      },
+      getAreaOutline: async () => {
+        outlines++;
+        if (failNext) {
+          failNext = false;
+          throw Object.assign(new Error('fetch failed'), { retryable: true });
+        }
+        return keyless
+          ? { ...ukraine, localKey: { key: 'worldnewsapi' } }
+          : ukraine;
+      },
+    },
+  });
+  layer.enable();
+  await layer.update();
+  layer.setParams({ filters: { section: 'local' } });
+  await flush();
+  assert.equal(outlines, 1);
+  const before = layer.getRowControls().feed.inView;
+  assert.equal(before.key.title, 'World News API key required');
+
+  // One re-read fails (a timeout, the server restarting): the country and
+  // its key note stay, and no radius list takes their place.
+  const feedsBefore = feeds.length;
+  failNext = true;
+  await layer.update();
+  await flush();
+  let view = layer.getRowControls().feed;
+  assert.equal(outlines, 2);
+  assert.deepEqual(view.inView.key, before.key);
+  assert.deepEqual(view.inView.items, []);
+  assert.equal(
+    feeds.slice(feedsBefore).some((query) => query.at),
+    false,
+    'no Local read while the key is still missing',
+  );
+  assert.equal(
+    feeds
+      .slice(feedsBefore)
+      .some((query) => query.relevance === '' && !query.at),
+    false,
+    'no radius read in place of the area',
+  );
+
+  // The next re-read works again and finds the key set.
+  keyless = false;
+  await layer.update();
+  await flush();
+  view = layer.getRowControls().feed;
+  assert.equal(outlines, 3);
+  assert.equal(view.inView.key, null);
+  assert.equal(
+    feeds.some((query) => query.at),
+    true,
+  );
+  assert.deepEqual(
+    view.inView.items.map((item) => item.id),
+    ['inside'],
+  );
+});
+
 test("Local says when its provider's allowance for the day is spent, until a read passes", async (t) => {
   let quota = true;
   const { layer } = fixture(t, {
@@ -975,6 +1150,50 @@ test('Liveuamap and Natural Earth are credited once what they credit shows', asy
   await flush();
   layer.getRowControls();
   assert.deepEqual(credits, ['liveuamap', 'natural-earth']);
+});
+
+test('World News API is linked on the credit line while Local lists its reports', async (t) => {
+  // Its free plan asks for a visible link to its site where its news shows.
+  const shown = [];
+  const { layer } = fixture(t, {
+    height: 1_000_000,
+    inlineCredits: shown,
+    source: {
+      getFeed: async (query) => ({
+        reports:
+          query.relevance === ''
+            ? [report('near', { kind: 'worldnewsapi' })]
+            : [report('mapped', { severity: 3 })],
+        nextBefore: null,
+      }),
+      getAreaOutline: async () => ukraine,
+    },
+  });
+  layer.enable();
+  await layer.update();
+  await flush();
+  layer.getRowControls();
+  assert.deepEqual(shown, [], 'not while Conflicts is shown');
+  layer.setParams({ filters: { section: 'local' } });
+  await flush();
+  layer.getRowControls();
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].href, 'https://worldnewsapi.com/');
+  assert.equal(shown[0].text, 'World News API');
+  assert.equal(shown[0].inline, true);
+  assert.equal(shown[0].removed, false);
+  layer.getRowControls();
+  assert.equal(shown.length, 1, 'shown once');
+  layer.setParams({ filters: { section: 'conflicts' } });
+  await flush();
+  layer.getRowControls();
+  assert.equal(shown[0].removed, true, 'gone with Local');
+  layer.setParams({ filters: { section: 'local' } });
+  await flush();
+  layer.getRowControls();
+  assert.equal(shown.length, 2);
+  layer.disable();
+  assert.equal(shown[1].removed, true, 'gone with the layer');
 });
 
 test('without Liveuamap reports or a Local area, nothing is credited', async (t) => {

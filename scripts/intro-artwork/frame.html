@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>html,body{margin:0;background:#000;overflow:hidden}video{display:block;width:1276px;height:720px}</style>
+</head>
+<body>
+<!-- Shows one frame of the intro video at native size: ?n=<frame index> (seeks to the middle of the frame). -->
+<video id="v" muted playsinline preload="auto" src="/tree/intro/media/intro.mp4"></video>
+<script>
+  const v = document.getElementById('v');
+  const n = Number(new URLSearchParams(location.search).get('n') || '0');
+  window.__info = {};
+  v.addEventListener('loadeddata', () => { v.currentTime = (n + 0.5) / 30; });
+  v.addEventListener('seeked', () => {
+    const done = (now, meta) => { window.__info = { mediaTime: meta && meta.mediaTime, ct: v.currentTime }; requestAnimationFrame(() => requestAnimationFrame(() => { window.__ready = true; })); };
+    if (v.requestVideoFrameCallback) { v.requestVideoFrameCallback(done); } else { done(0, null); }
+    // a seek to an already-shown frame may not produce a new video frame callback
+    setTimeout(() => { if (!window.__ready) done(0, null); }, 1500);
+  });
+</script>
+</body>
+</html>

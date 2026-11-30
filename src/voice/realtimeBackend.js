@@ -1,14 +1,26 @@
 import { DEFAULT_VOICE_TIER, resolveVoiceModel } from './voiceCost.js';
+import { keyCheckedFetch } from './textProtocol.js';
+
+const TOKEN_ENDPOINT = '/api/realtime/token';
 
 /** Realtime-compatible token and SDP requests, independent of microphone/UI ownership. */
 export function createRealtimeBackend({
-  tokenEndpoint = '/api/realtime/token',
+  tokenEndpoint = TOKEN_ENDPOINT,
   callsEndpoint = 'https://api.openai.com/v1/realtime/calls',
-  tokenTransport = (...args) => fetch(...args),
+  tokenTransport: injectedTokenTransport,
   connectionTransport = (...args) => fetch(...args),
   timeoutMs = 30_000,
   signal: lifetime,
 } = {}) {
+  const tokenTransport =
+    injectedTokenTransport ?? ((...args) => fetch(...args));
+  // The app's own API-key token asks the page's voice key status first, so a
+  // keyless server is not sent a request it refuses. An injected transport
+  // or another endpoint is used exactly as given.
+  const keyedTokenTransport =
+    injectedTokenTransport === undefined && tokenEndpoint === TOKEN_ENDPOINT
+      ? keyCheckedFetch('openai', tokenTransport, 'OPENAI_API_KEY is not set')
+      : tokenTransport;
   const scoped = (signal) =>
     AbortSignal.any(
       [lifetime, signal, AbortSignal.timeout(timeoutMs)].filter(Boolean),
@@ -28,7 +40,8 @@ export function createRealtimeBackend({
       });
       if (authMode === 'oauth') query.set('auth', 'oauth');
       const url = `${tokenEndpoint}${separator}${query}`;
-      const response = await tokenTransport(url, {
+      const send = authMode === 'oauth' ? tokenTransport : keyedTokenTransport;
+      const response = await send(url, {
         signal,
         cache: 'no-store',
         redirect: 'error',

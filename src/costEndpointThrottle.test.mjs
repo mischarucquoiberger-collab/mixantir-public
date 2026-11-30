@@ -3,11 +3,13 @@ import test from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { readdir, stat } from 'node:fs/promises';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { readPinokioEnvironment } from '../scripts/pinokio-environment.mjs';
 import { openAiRealtimeProxy } from 'gods-eye-view/server/providers/openai';
 import { geminiLiveProxy } from '../server/providers/gemini.js';
+import { JARVIS_CACHE_DIR } from '../server/providers/jarvis.js';
 import { GEMINI_DEFAULT_PER_MIN } from '../server/providers/gemini/chat.js';
 import {
   makeCostRateLimiter,
@@ -35,6 +37,38 @@ function env(t, name, value) {
     if (old === undefined) delete process.env[name];
     else process.env[name] = old;
   });
+}
+
+/** The repository's Jarvis folder, whose ledgers the owner's own server reads. */
+const JARVIS_FOLDER = fileURLToPath(
+  new URL('../.gev-cache/jarvis', import.meta.url),
+);
+
+/**
+ * Every file under `dir` as "relative path size modified-time", sorted; an
+ * absent folder is an empty list.
+ */
+async function listing(dir) {
+  const rows = [];
+  async function walk(at) {
+    let entries;
+    try {
+      entries = await readdir(at, { withFileTypes: true });
+    } catch (error) {
+      if (error?.code === 'ENOENT') return;
+      throw error;
+    }
+    for (const entry of entries) {
+      const full = path.join(at, entry.name);
+      if (entry.isDirectory()) await walk(full);
+      else {
+        const info = await stat(full);
+        rows.push(`${path.relative(dir, full)} ${info.size} ${info.mtimeMs}`);
+      }
+    }
+  }
+  await walk(dir);
+  return rows.sort();
 }
 
 function install(plugin) {
@@ -201,6 +235,12 @@ function chatRequest(handler, input) {
 }
 
 test('typed chat follows each provider throttle by default, before upstream', async (t) => {
+  // The unit tests' guard, as scripts/run-unit-tests.mjs sets it, so this
+  // file run alone behaves as it does under npm test: the real plugins then
+  // count in memory, never in the ledger the owner's own server reads.
+  env(t, 'MIXANTIR_NO_SPEND', '1');
+  assert.equal(JARVIS_FOLDER, JARVIS_CACHE_DIR);
+  const before = await listing(JARVIS_FOLDER);
   for (const name of [
     'GEV_RATELIMIT_OPENAI_CHAT_PER_MIN',
     'GEV_RATELIMIT_OPENAI_PER_MIN',
@@ -256,6 +296,11 @@ test('typed chat follows each provider throttle by default, before upstream', as
     assert.equal(overLimit.body.includes('fixture-upstream-secret'), false);
     assert.equal(upstreamCalls, cap, `${route} refuses before upstream`);
   }
+  assert.deepEqual(
+    await listing(JARVIS_FOLDER),
+    before,
+    'the chat tests created or changed nothing under .gev-cache/jarvis',
+  );
 });
 
 test('the HUD summary route throttles the paid path, never the free one', async (t) => {

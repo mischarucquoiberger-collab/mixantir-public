@@ -253,6 +253,9 @@ async function main() {
       const url = new URL(request.url());
       if (url.origin !== APP_ORIGIN) return void request.continue();
       // Silence the live feeds: the injected field is the only population.
+      if (url.pathname === '/api/vessels/status') {
+        return void request.respond(stubJson({ hasKey: true, status: 'live' }));
+      }
       if (url.pathname === '/api/vessels') {
         return void request.respond(stubJson({
           rows: [], source: 'QA', status: 'open', error: null, refreshing: false,

@@ -69,7 +69,10 @@ let _aisWebSocketImpl;
  *
  * AISStream does not support browser CORS and requires a private API key, so
  * the Vite server keeps one backend websocket open and exposes a same-origin
- * JSON snapshot to the Cesium layer.
+ * JSON snapshot to the Cesium layer. Three routes share the mount:
+ * `/api/vessels` (the rows; 503 with `status: 'missing-key'` without a key),
+ * `/api/vessels/status` (200 `{ hasKey, status }`, never refused) and
+ * `/api/vessels/track?mmsi=` (the accumulated trail of one vessel).
  */
 export function aisLiveProxy() {
   function install(middlewares) {
@@ -78,6 +81,22 @@ export function aisLiveProxy() {
         res.setHeader('X-Feed-Source', 'AISStream');
         ensureAisStreamConnection();
         const incoming = new URL(req.url || '', 'http://localhost');
+
+        // Key status: whether this server holds an AISStream key, so a
+        // keyless page need not ask for rows it would be refused (the rows
+        // route still answers 503 without a key).
+        if (incoming.pathname === '/status') {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          res.end(
+            JSON.stringify({
+              hasKey: Boolean(process.env.AISSTREAM_API_KEY),
+              status: aisStreamStatusSnapshot().status,
+            }),
+          );
+          return;
+        }
 
         // Track sub-route MUST be handled before the rows snapshot — this
         // mount prefix-matches every subpath, so without this branch

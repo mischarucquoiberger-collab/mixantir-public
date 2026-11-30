@@ -339,7 +339,7 @@ watch([mode, storyId], () => nextTick(watchCredit));
         :style="{ top: `${entry.top + 52}px`, right: `${Math.max(12, entry.right - 40)}px` }"
       >
         <span class="k">{{ t('NEW') }}</span>
-        <h2 id="hPopT">{{ t('GEV Stories') }}</h2>
+        <h2 id="hPopT">{{ t('Mixantir Stories') }}</h2>
         <p>{{ t('Curated, interactive views of what is happening on Earth. Play one, take over the map whenever you like, then pick the story back up.') }}</p>
         <div class="row">
           <UiButton class="tbtn solid" @click="openExplore">{{ t('Browse stories') }}</UiButton>
@@ -347,7 +347,7 @@ watch([mode, storyId], () => nextTick(watchCredit));
         </div>
       </div>
       <div v-if="openedToast" id="hToast" class="h-toast glass gs-opened-toast" role="status">
-        <b>{{ t('Opened in GEV') }}</b>
+        <b>{{ t('Opened in Mixantir') }}</b>
         <span>{{ openedToast.title }} · {{ openedWhen }}</span>
         <UiButton class="tbtn" @click="backToStory">{{ t('Back to story') }}</UiButton>
       </div>

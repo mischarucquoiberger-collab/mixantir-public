@@ -1,0 +1,43 @@
+/*
+ * The host page of the owner's orb core (public/jarvis/host/index.html): a
+ * black page whose canvas fills the frame. His core centres the orb in
+ * #orb-slot's box every frame and fits its footprint inside it; host.js sets
+ * that box (jarvisHost.place) with one transition on his easing.
+ */
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+
+.scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: #000;
+}
+
+/*
+ * The stage: the top 84% of the frame, so the orb sits a little above the
+ * middle with room for the words under it (his page's stage slot, and
+ * STAGE_SLOT_FRACTION in src/jarvis/orbFrame.js).
+ */
+.orb-slot {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 84%;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+.poster {
+  display: none !important;
+}

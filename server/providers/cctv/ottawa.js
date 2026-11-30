@@ -14,6 +14,7 @@ import {
   prioritizeSources,
   toFiniteNumber,
 } from './normalize.js';
+import { packFailure } from './packStatus.js';
 
 let ottawaCertificateMissingLogged = false;
 
@@ -90,8 +91,9 @@ function isOttawaCoordinate(lat, lon) {
  *
  * @param {object} [_options]
  * @param {Record<string,string|undefined>} [env]
- * @returns {Promise<Array<object>>} Cameras nearest downtown first, or [] on
- *   a missing certificate or any upstream or payload failure.
+ * @returns {Promise<Array<object>>} Cameras nearest downtown first; [] on a
+ *   missing certificate; `packFailure(reason)` on an upstream or payload
+ *   failure.
  */
 export async function loadOttawaSourcesFromOpenData(
   _options = {},
@@ -100,8 +102,8 @@ export async function loadOttawaSourcesFromOpenData(
   if (!ottawaCertificate(env)) {
     if (!ottawaCertificateMissingLogged) {
       ottawaCertificateMissingLogged = true;
-      console.warn(
-        '[CCTV] Ottawa cameras skipped: the city camera image API needs a certificate (set OTTAWA_CAMERA_CERTIFICATE)',
+      console.log(
+        '[CCTV] Ottawa cameras off: OTTAWA_CAMERA_CERTIFICATE not set',
       );
     }
     return [];
@@ -113,11 +115,11 @@ export async function loadOttawaSourcesFromOpenData(
     });
     if (!resp.ok) {
       console.warn('[CCTV] Ottawa camera download failed:', resp.status);
-      return [];
+      return packFailure(`http-${resp.status}`);
     }
     const payload = await resp.json();
     const rows = Array.isArray(payload?.cameras) ? payload.cameras : null;
-    if (!rows) return [];
+    if (!rows) return packFailure('bad-payload');
 
     const cameras = [];
     const seen = new Set();
@@ -180,6 +182,9 @@ export async function loadOttawaSourcesFromOpenData(
       '[CCTV] Ottawa camera download error:',
       error?.message || error,
     );
-    return [];
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError')
+      return packFailure('timeout');
+    if (error instanceof SyntaxError) return packFailure('bad-payload');
+    return packFailure('network');
   }
 }

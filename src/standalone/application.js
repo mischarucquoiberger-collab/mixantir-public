@@ -12,6 +12,7 @@ import {
   startPageLocale,
 } from '../i18n/page.js';
 import { mountApplicationViews } from '../ui/views/index.js';
+import { storiesEnabled } from '../stories/enabled.js';
 import { createGoogleTokenSource } from '../maps/googleTokens.js';
 
 // The existing controls and layer catalog contain page-scoped state.
@@ -45,13 +46,17 @@ export function createStandaloneApplication({
   // loading screen) is translated here and after every language switch.
   startPageLocale(document);
   // Views render the page's markup; wiring reads it.
-  mountApplicationViews(document);
+  // Stories switched off (src/stories/enabled.js): its view is not mounted,
+  // so no STORIES button, card, listener or observer exists.
+  const omitViews = storiesEnabled() ? [] : ['stories'];
+  mountApplicationViews(document, { omit: omitViews });
   applyDocumentTranslations(document);
   const loadingScreen = document.getElementById('loading-screen');
   const loaderStatus = loadingScreen.querySelector('.loader-status');
   let placeSearch;
   let catalog;
   return createApplication({
+    omitViews,
     createScene: async (context) => {
       // A language switch applies in place; the page's own markup follows.
       context.defer(followPageLocale(document));

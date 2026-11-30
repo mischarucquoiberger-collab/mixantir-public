@@ -3776,13 +3776,15 @@ test('the controller forwards viewport escalation diagnostics to its debug log',
   );
 });
 
-test('a missing server key says where to add it, without the microphone hint, in every language', () => {
+test('a missing server key says where to add it, without the microphone hint, in every language', (t) => {
   const ui = createTestVoiceUi();
   const controller = new GevRealtimeController({
     ui,
     runner: async () => ({ ok: true }),
     radioLayer: { subscribePlaybackControls: () => () => {}, setVoiceDucked() {} },
   });
+  const errors = t.mock.method(console, 'error', () => {});
+  const infos = t.mock.method(console, 'info', () => {});
   try {
     controller.reportError(
       'Realtime connection',
@@ -3790,6 +3792,13 @@ test('a missing server key says where to add it, without the microphone hint, in
     );
     assert.equal(ui.state.error.text, 'Needs OPENAI_API_KEY — add it in Provider Settings');
     assert.equal(ui.state.error.hint, false);
+    // A missing key is a setup note, not a system error.
+    assert.equal(ui.state.error.missingKey, true);
+    assert.equal(ui.state.status.text, 'OFF');
+    assert.equal(ui.state.detail.text, 'KEY REQUIRED');
+    assert.equal(errors.mock.callCount(), 0);
+    assert.equal(infos.mock.callCount(), 1);
+    assert.equal(infos.mock.calls[0].arguments[1], 'OPENAI_API_KEY is not set');
 
     setLocale('es');
     assert.notEqual(ui.state.error.text, 'Needs OPENAI_API_KEY — add it in Provider Settings');
@@ -3800,6 +3809,10 @@ test('a missing server key says where to add it, without the microphone hint, in
     controller.reportError('Realtime connection', new Error('ICE failed'));
     assert.match(ui.state.error.text, /ICE failed/);
     assert.equal(ui.state.error.hint, true);
+    assert.equal(ui.state.error.missingKey, false);
+    assert.equal(ui.state.status.text, 'ERROR');
+    assert.equal(ui.state.detail.text, 'VOICE UNAVAILABLE');
+    assert.equal(errors.mock.callCount(), 1);
   } finally {
     setLocale('en');
   }

@@ -294,7 +294,8 @@ function normalizeRing(ring) {
  * `/api/news/outline` → `{polygons, borders, disputed, area}`: the dissolved
  * extent (`{outer, holes}`), the national borders inside it (rings), its
  * disputed areas and, answering a point, the area named there (else null),
- * invalid parts dropped.
+ * invalid parts dropped. `localKey: {key}` when the server says Local's
+ * reports there need a key it lacks.
  */
 export function normalizeOutlinePayload(payload) {
   const polygons = [];
@@ -335,7 +336,20 @@ export function normalizeOutlinePayload(payload) {
       rings,
     });
   }
-  return { polygons, borders, disputed, area: outlineArea(payload?.area) };
+  // `localKey`: the key Local's reports need and the server lacks; present
+  // only when the server sent it.
+  const localKey = payload?.localKey;
+  return {
+    polygons,
+    borders,
+    disputed,
+    area: outlineArea(payload?.area),
+    ...(localKey?.error === 'no_key' &&
+      typeof localKey.key === 'string' &&
+      /^[a-z][a-z0-9-]{0,31}$/.test(localKey.key) && {
+        localKey: { key: localKey.key },
+      }),
+  };
 }
 
 const AREA_KINDS = ['country', 'region', 'disputed'];

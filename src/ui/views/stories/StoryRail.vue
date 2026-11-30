@@ -29,7 +29,7 @@ async function share() {
     <UiButton
       id="railGev"
       class="rail-btn rail-gev"
-      :aria-label="t('Open this moment in GEV')"
+      :aria-label="t('Open this moment in Mixantir')"
       @click="store.controller.openInGev()"
     >
       <span class="ic"

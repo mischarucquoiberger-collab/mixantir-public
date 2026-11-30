@@ -20,8 +20,8 @@
  *         minimum aircraft count, as on gpsjam.org); `stale: true` reaches
  *         getStats. Every band is drawn and low is shown over land and sea.
  *         The row reads as low navigation accuracy, and stats carry the
- *         machine-readable provenance (GEV classifier, gpsjam bands and H3
- *         grid, window).
+ *         machine-readable provenance (God's Eye View classifier, gpsjam
+ *         bands and H3 grid, window).
  *         PICK verifies actual perimeter and empty-ground clicks under GNSS.
  *         CAMERA/GLOBE verify automatic sampling and the screen-centre anchor.
  *   (iii) FAILURE — the route stubbed to 502: stats.error is set and the
@@ -491,7 +491,7 @@ async function main() {
     );
     const prov = f.stats.provenance;
     record(
-      'PROVENANCE: GEV classifier, gpsjam bands and H3 grid, and visited-view window are machine-readable',
+      "PROVENANCE: God's Eye View classifier, gpsjam bands and H3 grid, and visited-view window are machine-readable",
       prov?.classifier?.id === 'gev-nic-nacp-v2' &&
         prov.classifier.definedBy === 'GEV' &&
         prov.classifier.validated === false &&

@@ -48,10 +48,6 @@
     gap: 8px;
   }
 
-  #title-bar .title-logo {
-    width: 36px;
-  }
-
   #title-bar .frame-rate-readout {
     position: fixed;
     top: 52px;
@@ -244,13 +240,13 @@
 }
 
 @media (max-width: 520px) {
-  /* 16px keeps the Radio broadcast waves (15px above the logo) on-screen. */
+  /* 16px keeps the Radio broadcast waves (15px above the lettering) on-screen. */
   #title-bar {
     top: 16px;
     inset-inline-start: 16px;
   }
 
-  #title-bar h1 > span:last-child,
+  /* The lettering stays: it is the way back to live. */
   #title-bar .subtitle {
     display: none;
   }

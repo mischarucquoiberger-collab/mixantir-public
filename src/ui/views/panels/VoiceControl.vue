@@ -1,9 +1,12 @@
 <script setup>
+import { computed } from 'vue';
 import { storeToRefs } from 'pinia';
 import { formatNumber, t } from '../../../i18n/index.js';
 import { vClassToggle } from '../../rail/classToggle.js';
 import { useVoiceStore } from '../../stores/voice.js';
-import { ASSISTANT_NAME } from '../../../voice/control.js';
+import { assistantName } from '../../../voice/control.js';
+import { useJarvisStore } from '../../stores/jarvis.js';
+import { jarvisEnabled } from '../../../jarvis/enabled.js';
 import VoiceCard from './VoiceCard.vue';
 import VoiceVisualizer from './VoiceVisualizer.vue';
 import ChatPanel from './ChatPanel.vue';
@@ -17,9 +20,34 @@ import UiSelect from '../../kit/UiSelect.js';
 // The voice control in the command dock, as its presenter
 // (src/voice/control.js) holds it. The session owners write the presenter;
 // this renders it and reports what the person does.
-defineProps({ view: { type: Object, required: true } });
+const props = defineProps({ view: { type: Object, required: true } });
 const { controls } = storeToRefs(useVoiceStore());
+// The assistant's name in the mini caption and on the card: Jarvis while he
+// is on.
+const jarvis = useJarvisStore();
+const who = computed(() => assistantName(jarvisEnabled() && jarvis.on));
+// The bar's face (its heading, the microphone and chat buttons, its
+// read-outs) only while Jarvis is off: his talk takes its place (SPEC 27.6).
+// The panels (chat, voice settings, the cards) stay reachable.
+const face = computed(() => !(jarvisEnabled() && jarvis.barGone));
+// The Settings note on chat follows the same switch: with his talk in the
+// bar's place his answers are spoken and one holds the orb to speak, so the
+// old "replies are silent" would be false there.
+const chatNote = computed(() =>
+  face.value ? t('Chat replies are silent. No microphone access is needed.') : t('Jarvis reads his answers aloud. Hold the orb or the space bar to speak.'),
+);
 const emit = (name, ...args) => controls.value?.emit(name, ...args);
+// One voice for one fault (SPEC 26.5.1): a typed turn his talk asked says
+// its failure in his exchange, so the tray stays away.
+const hisFault = computed(
+  () => jarvisEnabled() && jarvis.talk === 'mounted' && Boolean(props.view.error.typed && props.view.error.asked),
+);
+// While his talk has the bar's place the live conversation's state is his
+// one line in the rows' place, and its failure his sentence (SPEC 27.6.2,
+// src/jarvis/talk/mount.js): the voice panel shows only as the Settings the
+// History panel opens, never its preview by itself, and the tray stays away.
+const panelHidden = computed(() => props.view.voicePanel.hidden || (!face.value && props.view.voicePanel.view !== 'settings'));
+const trayAway = computed(() => hisFault.value || (!face.value && !props.view.error.typed));
 
 // The Voice Preview box's note, as one object, so the panel's other renders
 // do not render the box again.
@@ -62,12 +90,12 @@ const frameStyle = (panel) => ({
 
 <template>
   <div id="gev-voice-control" v-bind="rootData(view.root)" v-class-toggle="{ 'error-dismissed': view.root.errorDismissed }" @pointerleave="emit('pointerleave', $event)" @pointerenter="emit('pointerenter', $event)">
-      <span class="gev-active-border" aria-hidden="true"></span>
-      <label v-if="!view.panel" id="gev-voice-provider-field" class="gev-voice-provider-field" :hidden="view.provider.hidden">
+      <span v-if="face" class="gev-active-border" aria-hidden="true"></span>
+      <label v-if="face && !view.panel" id="gev-voice-provider-field" class="gev-voice-provider-field" :hidden="view.provider.hidden">
         <span>{{ t('Voice provider') }}</span>
         <UiSelect id="gev-voice-provider" class="gev-field" :aria-label="t('Voice provider')" :title="view.provider.title" :model-value="view.provider.value" @update:model-value="emit('provider-change', $event)"><option v-for="option in view.provider.options" :key="option.value" :value="option.value">{{ option.label }}</option></UiSelect>
       </label>
-      <div class="gev-voice-heading">
+      <div v-if="face" class="gev-voice-heading">
         <div class="gev-voice-kicker">{{ t('AI AGENT') }}</div>
         <div id="gev-voice-status">{{ view.status.text }}</div>
         <span v-if="view.panel" id="gev-voice-cost-warning" class="gev-voice-cost-value gev-voice-cost-warning" :hidden="view.costWarning.hidden" :title="optional(view.costWarning.title)" :data-level="optional(view.costWarning.level)" role="status" aria-live="polite">{{ view.costWarning.text }}</span>
@@ -76,24 +104,24 @@ const frameStyle = (panel) => ({
           <span id="gev-voice-cost-value" class="gev-voice-cost-value" :hidden="view.cost.hidden" :data-level="view.cost.level" :title="view.cost.title">{{ view.cost.text }}</span>
         </div>
       </div>
-      <UiButton id="gev-voice-button" :aria-label="view.button.label" :pressed="view.button.pressed ?? undefined" aria-describedby="gev-voice-help" @click="emit('button')">
+      <UiButton id="gev-voice-button" v-if="face" :aria-label="view.button.label" :pressed="view.button.pressed ?? undefined" aria-describedby="gev-voice-help" @click="emit('button')">
         <span class="gev-mic-orbit"><img src="/mic.svg" alt="" /></span>
         <span class="gev-mic-label">{{ view.mic.text }}</span>
       </UiButton>
-      <UiButton v-if="view.panel" id="gev-chat-button" :aria-label="t('Open AI chat')" aria-controls="gev-chat-panel" :aria-expanded="String(view.chat.open && !view.chat.minimized)" @click="emit('chat-button')"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z"></path></svg><span class="gev-chat-label">{{ t('CHAT') }}</span></UiButton>
+      <UiButton id="gev-chat-button" v-if="face && view.panel" :aria-label="t('Open AI chat')" aria-controls="gev-chat-panel" :aria-expanded="String(view.chat.open && !view.chat.minimized)" @click="emit('chat-button')"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z"></path></svg><span class="gev-chat-label">{{ t('CHAT') }}</span></UiButton>
       <ChatPanel v-if="view.panel" :view="view" />
-      <VoiceVisualizer />
-      <div class="gev-chat-thinking" aria-hidden="true"><span></span><span></span><span></span></div>
+      <VoiceVisualizer v-if="face" />
+      <div v-if="face" class="gev-chat-thinking" aria-hidden="true"><span></span><span></span><span></span></div>
       <!-- Chat announces its phase in its own status line (#gev-chat-status); in chat mode this one stays silent. -->
-      <div id="gev-assistant-phase" role="status" :aria-live="view.root.assistantMode === 'chat' ? 'off' : 'polite'" :aria-hidden="view.root.assistantMode === 'chat' ? 'true' : undefined">{{ view.phase.text }}</div>
-      <div class="gev-voice-readout">
+      <div v-if="face" id="gev-assistant-phase" role="status" :aria-live="view.root.assistantMode === 'chat' ? 'off' : 'polite'" :aria-hidden="view.root.assistantMode === 'chat' ? 'true' : undefined">{{ view.phase.text }}</div>
+      <div v-if="face" class="gev-voice-readout">
         <div id="gev-voice-detail" :title="optional(view.detail.title)">{{ view.detail.text }}</div>
       </div>
-      <div id="gev-voice-help" class="gev-voice-help-tray" role="tooltip">
+      <div v-if="face" id="gev-voice-help" class="gev-voice-help-tray" role="tooltip">
         <span class="gev-voice-help-kicker">{{ t('VOICE CONTROL') }}</span>
         <span class="gev-voice-help-detail">{{ view.help.text }}</span>
       </div>
-      <section v-if="view.panel" id="gev-voice-panel" class="gev-voice-panel" :hidden="view.voicePanel.hidden" :data-view="optional(view.voicePanel.view)" :data-minimized="view.voicePanel.minimized ? 'true' : undefined" :data-context="optional(view.voicePanel.context)" :style="frameStyle(view.voicePanel)" :aria-label="t('Voice Settings')" @keydown="emit('panel-keydown', $event)">
+      <section v-if="view.panel" id="gev-voice-panel" class="gev-voice-panel" :hidden="panelHidden" :data-view="optional(view.voicePanel.view)" :data-minimized="view.voicePanel.minimized ? 'true' : undefined" :data-context="optional(view.voicePanel.context)" :style="frameStyle(view.voicePanel)" :aria-label="t('Voice Settings')" @keydown="emit('panel-keydown', $event)">
         <div class="gev-voice-panel-header">
           <UiButton id="gev-chat-back" :hidden="!view.chat.backVisible" @click="emit('chat-back')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg><span>{{ t('Back to chat') }}</span></UiButton>
           <UiButton id="gev-voice-back" @click="emit('voice-back')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg><span>{{ t('Back to voice') }}</span></UiButton>
@@ -107,13 +135,13 @@ const frameStyle = (panel) => ({
         </div>
         <div class="gev-voice-mini" role="group" :aria-label="t('Latest voice exchange')">
           <p :hidden="!view.mini.user"><span class="gev-voice-mini-who">{{ t('YOU') }}</span><span id="gev-voice-mini-user">{{ view.mini.user }}</span></p>
-          <p :hidden="!view.mini.assistant"><span class="gev-voice-mini-who" translate="no">{{ ASSISTANT_NAME }}</span><span id="gev-voice-mini-assistant">{{ view.mini.assistant }}</span></p>
+          <p :hidden="!view.mini.assistant"><span class="gev-voice-mini-who" translate="no">{{ who }}</span><span id="gev-voice-mini-assistant">{{ view.mini.assistant }}</span></p>
         </div>
         <div class="gev-voice-panel-body ui-scroll">
           <section id="gev-voice-preview-panel" role="tabpanel" aria-labelledby="gev-voice-preview-tab" :hidden="view.voicePanel.previewHidden">
             <p id="gev-voice-preview-empty" :hidden="view.previewEmpty.hidden">{{ view.previewEmpty.text }}</p>
             <div class="gev-voice-hints" role="group" :aria-label="t('Try saying')"><small>{{ t('Try saying') }}</small><q>{{ t('What am I looking at?') }}</q><q>{{ t('Fly to Tokyo') }}</q><q>{{ t('Show live flights') }}</q></div>
-      <VoiceCard :card="view.card" @dismiss="emit('card-dismiss')" />
+      <VoiceCard :card="view.card" :who="who" @dismiss="emit('card-dismiss')" />
           </section>
           <section id="gev-voice-settings-panel" role="tabpanel" aria-labelledby="gev-voice-settings-tab" :hidden="view.voicePanel.settingsHidden">
             <label id="gev-voice-provider-field" class="gev-voice-provider-field" :hidden="view.provider.hidden">
@@ -123,7 +151,7 @@ const frameStyle = (panel) => ({
             <p class="gev-voice-settings-note">{{ t('The selected AI provider is shared by voice and chat.') }}</p>
             <div id="gev-settings-chat">
               <UiCheckbox class="gev-voice-preference gev-voice-preference-toggle" input-id="gev-chat-quick" restore :model-value="view.chat.quickChecked" @update:model-value="emit('chat-quick-change', $event)"><span>{{ t('Show quick commands') }}</span></UiCheckbox>
-              <p>{{ t('Chat replies are silent. No microphone access is needed.') }}</p>
+              <p>{{ chatNote }}</p>
             </div>
             <div id="gev-settings-voice">
             <UiCheckbox class="gev-voice-preference gev-voice-preference-toggle" input-id="gev-voice-preview-enabled" :input-attrs="previewBoxAttrs" restore :model-value="view.preferences.previewChecked" @update:model-value="emit('preview-change', $event)"><span>{{ t('Show Voice Preview') }}</span></UiCheckbox>
@@ -155,10 +183,10 @@ const frameStyle = (panel) => ({
           </section>
         </div>
       </section>
-      <VoiceCard v-else :card="view.card" @dismiss="emit('card-dismiss')" />
-      <div class="gev-voice-error-tray" role="alert" aria-live="assertive">
+      <VoiceCard v-else :card="view.card" :who="who" @dismiss="emit('card-dismiss')" />
+      <div v-if="!trayAway" class="gev-voice-error-tray" role="alert" aria-live="assertive" :data-kind="view.error.missingKey ? 'key' : undefined">
         <div class="gev-voice-error-header">
-          <span>{{ view.error.typed ? `${t('Chat')} · ${t('ERROR', { context: 'voice' })}` : t('VOICE SYSTEM ERROR') }}</span>
+          <span>{{ view.error.typed ? `${t('Chat')} · ${view.error.missingKey ? t('KEY REQUIRED') : t('ERROR', { context: 'voice' })}` : view.error.missingKey ? t('KEY REQUIRED') : t('VOICE SYSTEM ERROR') }}</span>
           <UiButton class="gev-voice-error-dismiss" @click="controls?.dismissError()">{{ t('DISMISS') }}</UiButton>
         </div>
         <div id="gev-voice-error-detail">{{ view.error.text }}</div>

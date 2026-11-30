@@ -122,6 +122,14 @@ export function _initCctvPanel() {
     this.actions.setParams({ autoHop: !current }, { origin: 'user' });
   });
 
+  // SPEC 22.4: LIVE ONLY reloads the camera list in place.
+  this._cctvLiveOnlyBtn ??=
+    this._cctvPanel.querySelector?.('#cctv-live-only-btn') ?? null;
+  this.listen(this._cctvLiveOnlyBtn, 'click', () => {
+    const current = this._cctvState?.liveOnly !== false;
+    this.actions.setParams({ liveOnly: !current }, { origin: 'user' });
+  });
+
   this.listen(this._cctvProjectionBtn, 'click', () => {
     const current = this._cctvState?.showProjection !== false;
     this.actions.setParams({ showProjection: !current }, { origin: 'user' });

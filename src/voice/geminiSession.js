@@ -25,6 +25,9 @@ import {
   responseInstructionForToolResult,
   isGlobeViewRefusal,
 } from './realtimeProtocol.js';
+import { keyCheckedFetch } from './textProtocol.js';
+
+const TOKEN_ENDPOINT = '/api/gemini/token';
 
 const SOCKET_PATH =
   /^\/ws\/google\.ai\.generativelanguage\.v1(?:alpha|beta)\.GenerativeService\.BidiGenerateContentConstrained$/;
@@ -146,10 +149,10 @@ export class GeminiSessionController {
     radioLayer = null,
     dataManager = null,
     pointer = null,
-    tokenEndpoint = '/api/gemini/token',
+    tokenEndpoint = TOKEN_ENDPOINT,
     startupTimeoutMs = 30_000,
     inputBoundaryTimeoutMs = 5_000,
-    fetchImpl = (...args) => fetch(...args),
+    fetchImpl: injectedFetch,
     WebSocketClass = globalThis.WebSocket,
     getUserMedia = (settings) => navigator.mediaDevices.getUserMedia(settings),
     createAudio = createGeminiAudio,
@@ -161,6 +164,17 @@ export class GeminiSessionController {
     setTimer = setTimeout,
     clearTimer = clearTimeout,
   }) {
+    // The app's own token request asks the page's voice key status first, so
+    // a keyless server is not sent a request it refuses. An injected fetch or
+    // another endpoint is used exactly as given.
+    const fetchImpl =
+      injectedFetch === undefined && tokenEndpoint === TOKEN_ENDPOINT
+        ? keyCheckedFetch(
+            'gemini',
+            (...args) => fetch(...args),
+            'Add a Gemini API key in Provider Settings',
+          )
+        : (injectedFetch ?? ((...args) => fetch(...args)));
     Object.assign(this, {
       emit,
       runAction,
@@ -1779,7 +1793,7 @@ export class GeminiSessionController {
         error:
           error?.name === 'AbortError'
             ? 'Action cancelled by a newer request'
-            : error?.message || 'GEV command failed',
+            : error?.message || 'Mixantir command failed',
       };
     } finally {
       deadline.removeEventListener('abort', expire);

@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { createGoogleTokenSource } from './maps/googleTokens.js';
 import { selectMapStartupRoute } from './mapStartup.js';
 import { loadPhotorealisticTileset } from './render/cesium/google3d.js';
+import { storiesEnabled } from './stories/enabled.js';
 
 function fakeCesium(outcomes = []) {
   const calls = [];
@@ -65,6 +66,8 @@ async function standaloneStartup(Cesium, credentials, fetchImpl) {
     startPageLocale: () => 'en',
     followPageLocale: () => () => {},
     mountApplicationViews() {},
+    // The Stories switch the assembly reads (src/stories/enabled.js).
+    storiesEnabled,
     applyDocumentTranslations() {},
     CITY_POIS: [],
     createApplication: (options) => options,

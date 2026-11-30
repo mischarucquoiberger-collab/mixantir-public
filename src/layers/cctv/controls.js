@@ -30,6 +30,8 @@ export function createControls({ state: layerState, services, parts, source }) {
      * @param {boolean} [params.showProjection] - Toggle projection overlay visibility.
      * @param {boolean} [params.autoHop] - Enable/disable auto-hop.
      * @param {number} [params.autoHopSec] - Auto-hop interval in seconds.
+     * @param {boolean} [params.liveOnly] - Only cameras whose live video is
+     *   on air now; a change reloads the camera list in place.
      * @param {string} [params.selectedCameraId] - Camera ID to activate.
      * @param {Object} [params.calibration] - Calibration config: `patch` edits
      *   the live pose (save-gated — no persistence), `save` persists the current
@@ -165,6 +167,10 @@ export function createControls({ state: layerState, services, parts, source }) {
           Number(params.focusDurationSec) || 1.8,
         );
       }
+      // SPEC 22.4: a change reloads the camera list in place. Last, so a
+      // camera picked in the same call is the one the reload keeps.
+      if (typeof params.liveOnly === 'boolean')
+        parts.lifecycle?.setLiveOnly?.(params.liveOnly);
       parts.rendering.refreshCoverageStyles();
       parts.presentation.notifyListeners();
     },
@@ -183,6 +189,7 @@ export function createControls({ state: layerState, services, parts, source }) {
         calibrationMode: layerState._calibrationMode,
         autoHop: layerState._autoHop,
         autoHopSec: layerState._autoHopSec,
+        liveOnly: layerState._liveOnly === true,
         selectedCameraId: active?.camera.id || null,
         calibration: active?.camera
           ? {

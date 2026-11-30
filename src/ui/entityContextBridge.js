@@ -12,7 +12,7 @@ import { applicationHooksOf } from '../render/applicationHooks.js';
 import { findCamera, rendererOf } from '../render/rendererOf.js';
 import { useCockpitStore } from './stores/cockpit.js';
 import { useEntityCardStore } from './stores/entityCard.js';
-import { useOmnibarStore } from './stores/omnibar.js';
+import { JARVIS_EVENTS, useOmnibarStore } from './stores/omnibar.js';
 import { usePanelChromeStore } from './stores/panelChrome.js';
 import { useVoiceStore } from './stores/voice.js';
 
@@ -190,10 +190,26 @@ export function installEntityContext({
     }
   }
 
-  function askText(prompt) {
+  // While Jarvis's talk is mounted, "Ask Jarvis" goes to his exchange
+  // (SPEC 26.5.7); otherwise to the chat panel, as before.
+  function askChat(prompt) {
+    // His conversation marks its root .jarvis-talk while it is mounted.
+    if (
+      globalThis.document
+        ?.getElementById('jarvis-talk')
+        ?.classList.contains('jarvis-talk')
+    ) {
+      globalThis.dispatchEvent?.(
+        new CustomEvent(JARVIS_EVENTS.ask, { detail: { text: prompt } }),
+      );
+      return;
+    }
     voice.controls?.emit('chat-restore');
     voice.controls?.emit('chat-prompt', prompt);
     voice.controls?.emit('chat-submit');
+  }
+  function askText(prompt) {
+    askChat(prompt);
   }
 
   function ask(card) {
@@ -202,9 +218,7 @@ export function installEntityContext({
         ? ` at ${card.lat.toFixed(3)}, ${card.lon.toFixed(3)}`
         : '';
     const prompt = `Tell me about the ${card.kind} ${card.title} (${card.layerName})${where}, and what is around it.`;
-    voice.controls?.emit('chat-restore');
-    voice.controls?.emit('chat-prompt', prompt);
-    voice.controls?.emit('chat-submit');
+    askChat(prompt);
   }
 
   store.connect({

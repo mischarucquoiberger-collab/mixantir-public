@@ -109,6 +109,12 @@ export const CALTRANS_CCTV_URL = (district) =>
 /** Districts fetched by default: SF Bay (4), LA (7), San Diego (11), Sacramento (3). */
 export const DEFAULT_CALTRANS_DISTRICTS = '4,7,11,3';
 export const DEFAULT_CALTRANS_MAX_SOURCES = 300;
+/**
+ * Caltrans's own live-video host. The district feeds list, per camera,
+ * `imageData.streamingVideoURL` as `https://wzmedia.dot.ca.gov/D<n>/<name>.stream/playlist.m3u8`
+ * (1,115 of 1,857 inService rows in districts 4, 7, 11 and 3 on 2026-11-29; every one on this host).
+ */
+export const CALTRANS_VIDEO_ORIGIN = 'https://wzmedia.dot.ca.gov';
 /** Prioritization anchors: downtown cores of the four default metros. */
 export const CALTRANS_ANCHORS = [
   { lat: 37.7793, lon: -122.4193 }, // San Francisco
@@ -687,3 +693,286 @@ export const CCTV_MEDIA_FETCH_TIMEOUT_MS = 15 * 1000;
 export const CCTV_MEDIA_IDLE_TIMEOUT_MS = 30 * 1000;
 /** Declared size ceiling for fixed media responses. */
 export const CCTV_MEDIA_MAX_BODY_BYTES = 64 * 1024 * 1024;
+
+/**
+ * Self-imposed request budgets for keyed camera lists, each kept under the
+ * provider's own limit: Ontario 511 allows 10 calls per 60 s, TfL's keyed
+ * product 500 per minute; the anonymous TfL figure is conservative and OHGO
+ * states about 25 per second. Shared by every process using one cache
+ * directory (rateBudget.js).
+ */
+export const CCTV_RATE_BUDGETS = Object.freeze({
+  'ontario-511': Object.freeze({ limit: 9, windowMs: 60_000 }),
+  tfl: Object.freeze({ limit: 450, windowMs: 60_000 }),
+  'tfl-anonymous': Object.freeze({ limit: 30, windowMs: 60_000 }),
+  ohgo: Object.freeze({ limit: 20, windowMs: 60_000 }),
+  'wsdot-traveler': Object.freeze({ limit: 6, windowMs: 60_000 }),
+  // The seven state 511 sites each allow 10 calls per 60 s (their
+  // /developers/doc pages); ODOT TripCheck renews its inventory about once a day.
+  drivenc: Object.freeze({ limit: 9, windowMs: 60_000 }),
+  'idaho-511': Object.freeze({ limit: 9, windowMs: 60_000 }),
+  'ga-511': Object.freeze({ limit: 9, windowMs: 60_000 }),
+  udot: Object.freeze({ limit: 9, windowMs: 60_000 }),
+  'az-511': Object.freeze({ limit: 9, windowMs: 60_000 }),
+  'nevada-511': Object.freeze({ limit: 9, windowMs: 60_000 }),
+  'la-511': Object.freeze({ limit: 9, windowMs: 60_000 }),
+  'odot-tripcheck': Object.freeze({ limit: 4, windowMs: 24 * 60 * 60 * 1000 }),
+});
+/** Longest a camera-list loader waits for a free budget slot. */
+export const CCTV_BUDGET_WAIT_MS = 2000;
+/**
+ * Version of what the camera loaders return. Part of every saved list's
+ * fingerprint (packStatus.js): raise it with any change that alters a
+ * loader's rows, so lists written by older code are never reused.
+ */
+export const CCTV_LIST_SCHEMA = 1;
+/** Oldest saved camera list served when a refresh fails. */
+export const CCTV_LIST_STALE_MAX_MS = 24 * 60 * 60 * 1000;
+/**
+ * Oldest saved list for packs whose frame URLs are copied verbatim and may
+ * rotate (Tarktee, Florida). An older one, up to CCTV_LIST_STALE_MAX_MS, is
+ * still served at the first catalog load of a process, but none of its
+ * picture addresses is used: its cameras get the waiting card until the
+ * new list is in (catalog.js runPack, cctv.js picturesHeld).
+ */
+export const CCTV_LIST_VOLATILE_STALE_MAX_MS = 30 * 60 * 1000;
+/** How long a recorded failure (a negative record) counts for the start-up wait. */
+export const CCTV_LIST_NEGATIVE_MS = 24 * 60 * 60 * 1000;
+/** Keyed camera lists change rarely and sit at fixed per-camera paths: reuse them for 6 hours. */
+export const CCTV_KEYED_LIST_REFRESH_MS = 6 * 60 * 60 * 1000;
+/** Environment variables whose values must never be written into a saved list. */
+export const CCTV_SECRET_ENV_NAMES = Object.freeze([
+  'ONTARIO_511_API_KEY',
+  'OTTAWA_CAMERA_CERTIFICATE',
+  'TFL_APP_KEY',
+  'WSDOT_API_KEY',
+  'OHGO_API_KEY',
+  'GOOGLE_MAPS_SERVER_API_KEY',
+  'GOOGLE_MAPS_API_KEY',
+  'DRIVENC_API_KEY',
+  'IDAHO_511_API_KEY',
+  'GA511_API_KEY',
+  'UDOT_API_KEY',
+  'AZ511_API_KEY',
+  'NEVADA_511_API_KEY',
+  'LA511_API_KEY',
+  'ODOT_TRIPCHECK_API_KEY',
+]);
+/**
+ * Most catalog slots keyed packs may add on top of the default cap and the
+ * ceiling (cap.js); also widens the health map bound. 16,000 holds all
+ * thirteen keyed packs (about 14,400 places); raised from 8,000 on
+ * 2026-11-21 after the speed check at 23,350 cameras
+ * (docs/CCTV-KEYED-PACKS.md, section 2).
+ */
+export const CCTV_KEYED_SLOTS_CEILING = 16000;
+
+/**
+ * OHGO (Ohio DOT) public API: the documented camera list, one request per
+ * refresh with every page. Needs a free key (OHGO_API_KEY), sent in the
+ * Authorization header, never in a URL.
+ */
+export const OHGO_CAMERAS_URL =
+  'https://publicapi.ohgo.com/api/v1/cameras?page-all=true';
+/** Every OHGO camera picture sits under this directory (the `:443` some rows spell is dropped). */
+export const OHGO_IMAGE_ORIGIN = 'https://itscameras.dot.state.oh.us/images/';
+export const DEFAULT_OHGO_MAX_SOURCES = 1500;
+/** Hard ceiling on the OHGO list body. The live list is about 550 KB. */
+export const OHGO_MAX_CATALOG_BYTES = 8 * 1024 * 1024;
+/** Ground-elevation prior for Ohio cameras; the client's ground snap refines it. */
+export const OHGO_GROUND_ELEVATION_M = 250;
+export const OHGO_ANCHORS = [
+  { lat: 39.9612, lon: -82.9988 }, // Columbus
+  { lat: 41.4993, lon: -81.6944 }, // Cleveland
+  { lat: 39.1031, lon: -84.512 }, // Cincinnati
+  { lat: 41.6528, lon: -83.5379 }, // Toledo
+  { lat: 41.0814, lon: -81.519 }, // Akron
+  { lat: 39.7589, lon: -84.1916 }, // Dayton
+];
+
+/**
+ * WSDOT Traveler Information API camera list (Washington State). Needs a free
+ * access code (WSDOT_API_KEY), which travels in the query string; the URL is
+ * never logged or stored.
+ */
+export const WSDOT_TRAVELER_CAMERAS_URL =
+  'https://wsdot.wa.gov/Traffic/api/HighwayCameras/HighwayCamerasREST.svc/GetCamerasAsJson';
+/** Most Washington cameras offered with a key (the rows beyond the keyless cap are reserved slots). */
+export const DEFAULT_WSDOT_KEYED_MAX_SOURCES = 2000;
+/** Hard ceiling on the Traveler API body. The live list is about 750 KB. */
+export const WSDOT_TRAVELER_MAX_CATALOG_BYTES = 8 * 1024 * 1024;
+
+/** Most London JamCams offered with TFL_APP_KEY (the rows beyond the keyless cap are reserved slots). */
+export const DEFAULT_TFL_KEYED_MAX_SOURCES = 1000;
+
+/** Longest wait for a state camera list (511 sites and TripCheck). */
+export const STATE_LIST_FETCH_TIMEOUT_MS = 30 * 1000;
+/** Hard ceiling on a state camera list body. */
+export const STATE_LIST_MAX_CATALOG_BYTES = 16 * 1024 * 1024;
+/** 511 stills change every few minutes behind a 10 to 60 s cache: ask at most once a minute. */
+export const STATE_511_FRAME_REFRESH_MS = 60 * 1000;
+/** ODOT TripCheck API: the documented CCTV inventory. The key travels in the Ocp-Apim-Subscription-Key header. */
+export const ODOT_TRIPCHECK_INVENTORY_URL =
+  'https://api.odot.state.or.us/tripcheck/Cctv/Inventory';
+/** ODOT renews the inventory about once a day: reuse the saved list for 24 hours. */
+export const ODOT_LIST_REFRESH_MS = 24 * 60 * 60 * 1000;
+/** Oldest saved Oregon list served when a refresh fails. */
+export const ODOT_LIST_STALE_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+/** ODOT renews a picture about every 5 minutes (the World pack's floor for the same cameras). */
+export const TRIPCHECK_FRAME_REFRESH_MS = 5 * 60 * 1000;
+/** A live Oregon list is used only when it matches at least this share of the saved Oregon cameras. */
+export const ODOT_MIN_SAVED_MATCH_PERCENT = 60;
+export const DEFAULT_OREGON_MAX_SOURCES = 2000;
+export const OREGON_MAX_SOURCES_CEILING = 4000;
+export const OREGON_ANCHORS = Object.freeze([
+  Object.freeze({ lat: 45.5152, lon: -122.6784 }), // Portland
+  Object.freeze({ lat: 44.9429, lon: -123.0351 }), // Salem
+  Object.freeze({ lat: 44.0521, lon: -123.0868 }), // Eugene
+  Object.freeze({ lat: 44.0582, lon: -121.3153 }), // Bend
+  Object.freeze({ lat: 42.3265, lon: -122.8756 }), // Medford
+]);
+/** Packs whose pictures follow a per-camera refresh floor (the throttled path in cctv.js). */
+export const CCTV_FLOORED_FRAME_PACKS = Object.freeze([
+  'world-cameras',
+  'oregon',
+]);
+/**
+ * Who keeps its cameras when keyed packs want more than
+ * CCTV_KEYED_SLOTS_CEILING places: earlier names first. A keyed pack that is
+ * not listed comes after these, in table order (cap.js thinKeyedPacks).
+ */
+export const CCTV_KEYED_SLOT_PRIORITY = Object.freeze([
+  'tfl',
+  'ontario',
+  'ottawa',
+  'wsdot',
+  'ohio',
+  'north-carolina',
+  'idaho',
+  'oregon',
+  'georgia',
+  'utah',
+  'arizona',
+  'nevada',
+  'louisiana',
+]);
+
+/**
+ * Longest the first catalog load of a process waits for a pack whose last
+ * two attempts were both slow (CCTV_BOOTSTRAP_SLOW_FAILS) and empty; the pack
+ * then keeps loading and joins the catalog when it answers. 0 waits for every
+ * pack, as before, and also serves no saved list older than its pack's
+ * maximum age (CCTV_LIST_VOLATILE_STALE_MAX_MS).
+ */
+export const CCTV_BOOTSTRAP_PATIENCE_MS = 8000;
+/** Slow failed attempts in a row that shorten a pack's start-up wait. */
+export const CCTV_BOOTSTRAP_SLOW_FAILS = 2;
+/** Follow-up assemblies a pack refused by its request budget may ask for in a row. */
+export const CCTV_FOLLOW_UP_MAX_TRIES = 3;
+
+/**
+ * Frame broker (frameBroker.js) for ordinary still cameras. A last-good
+ * request reuses a frame younger than CCTV_FRAME_FRESH_MS; waits
+ * CCTV_FRAME_PATIENCE_MS for a running fetch before showing the held frame;
+ * calls a held frame live while it is younger than CCTV_FRAME_LIVE_MAX_MS and
+ * the last attempt succeeded; never shows a frame older than
+ * CCTV_FRAME_STALE_MAX_MS. Failures back off from CCTV_FRAME_BACKOFF_BASE_MS,
+ * doubling, up to CCTV_FRAME_BACKOFF_MAX_MS (network failures always wait the
+ * base only). A failing camera is logged at most once per
+ * CCTV_FRAME_LOG_INTERVAL_MS.
+ */
+export const CCTV_FRAME_FRESH_MS = 5000;
+export const CCTV_FRAME_PATIENCE_MS = 2500;
+export const CCTV_FRAME_LIVE_MAX_MS = 20000;
+export const CCTV_FRAME_STALE_MAX_MS = 60000;
+export const CCTV_FRAME_BACKOFF_BASE_MS = 10000;
+/** 10 s, then 20 s: a camera that works again shows within about one refresh. */
+export const CCTV_FRAME_BACKOFF_MAX_MS = 20000;
+export const CCTV_FRAME_LOG_INTERVAL_MS = 300000;
+
+/**
+ * World and Ottawa frames (the throttled path in cctv.js): after a failed
+ * refresh the previous picture is shown for at most this many refresh
+ * periods (Ottawa 3 min, Oregon 15 min, MLIT 30 min), then the offline card.
+ */
+export const CCTV_THROTTLED_STALE_REFRESHES = 3;
+/**
+ * Extra wait on the Ottawa per-camera floor: in one process after the held
+ * picture arrived, and on the floor saved on disk from before each request
+ * leaves (CCTV_OTTAWA_SETTLE_MARGIN_MS covers a slow request).
+ */
+export const CCTV_OTTAWA_FLOOR_MARGIN_MS = 1500;
+/**
+ * The saved Ottawa floor is stamped before a request leaves, and a request
+ * may take up to CCTV_FRAME_FETCH_TIMEOUT_MS to reach Ottawa. So when the
+ * request has settled (a picture, an error, the timeout) the saved floor is
+ * moved, if that is later, to the refresh period plus this margin after
+ * that moment. A request reaches Ottawa no later than it settles, so two
+ * requests for one camera, from any processes on the cache folder, arrive
+ * at least 60.5 s apart. The half second is for a request given up while
+ * still on its way: it assumes such a request reaches Ottawa within half a
+ * second of the abort, which nothing here can check. It stays 1 s under
+ * CCTV_OTTAWA_FLOOR_MARGIN_MS: the held picture arrives after its request
+ * settled, so in one process, while that picture is held, the rule "60 s
+ * plus that margin after the picture arrived" is the later one and a
+ * successful request changes nothing there. A picture that is not held
+ * (over 2 MB, or dropped from the picture store) is asked for again at the
+ * saved floor: 60.5 s after its request settled, when that is later than
+ * 61.5 s after it was sent.
+ */
+export const CCTV_OTTAWA_SETTLE_MARGIN_MS = 500;
+
+/**
+ * Street View stand-in (streetView.js): Google bills every Street View Static
+ * request, so the frame route asks it at most CCTV_STREETVIEW_PER_MIN times
+ * per 60 s and CCTV_STREETVIEW_PER_DAY times per 24 h over all cameras
+ * (GEV_STREETVIEW_PER_MIN / GEV_STREETVIEW_PER_DAY, 0 never asks, at most the
+ * _MAX values). 300 a day stays below Google's free 10,000 requests a month.
+ * A picture is held for its Cache-Control max-age, at most
+ * CCTV_STREETVIEW_MAX_HOLD_MS, CCTV_STREETVIEW_DEFAULT_HOLD_MS without one;
+ * without a held picture a camera is asked about at most once per
+ * CCTV_STREETVIEW_RETRY_MS. The memory holds at most
+ * CCTV_STREETVIEW_MAX_PICTURES pictures and CCTV_STREETVIEW_MAX_BYTES.
+ */
+export const CCTV_STREETVIEW_PER_MIN = 6;
+export const CCTV_STREETVIEW_PER_DAY = 300;
+export const CCTV_STREETVIEW_PER_MIN_MAX = 60;
+export const CCTV_STREETVIEW_PER_DAY_MAX = 10000;
+export const CCTV_STREETVIEW_DEFAULT_HOLD_MS = 30 * 60 * 1000;
+export const CCTV_STREETVIEW_MAX_HOLD_MS = 24 * 60 * 60 * 1000;
+export const CCTV_STREETVIEW_RETRY_MS = 10 * 60 * 1000;
+export const CCTV_STREETVIEW_MAX_PICTURES = 64;
+export const CCTV_STREETVIEW_MAX_BYTES = 16 * 1024 * 1024;
+/** The daily-cap information line is written at most once per this time. */
+export const CCTV_STREETVIEW_LOG_INTERVAL_MS = 60 * 60 * 1000;
+/** Names of the two Street View request budgets (rateBudget.js, /api/cctv/status). */
+export const CCTV_STREETVIEW_MINUTE_BUDGET = 'streetview-minute';
+export const CCTV_STREETVIEW_DAY_BUDGET = 'streetview-day';
+
+/**
+ * The still rhythm (rhythm.js, frameBroker.js): a gap between two pictures
+ * is learned only when both are dated by the operator and no two upstream
+ * answers between their sightings were more than CCTV_RHYTHM_CHAIN_GAP_MS
+ * apart; the period is the shortest of the last CCTV_RHYTHM_HISTORY such
+ * gaps, and a gap over CCTV_RHYTHM_MAX_PERIOD_MS teaches nothing. Only a
+ * learned period of CCTV_RHYTHM_MIN_PERIOD_MS or more (the page's own
+ * interval) lets the broker hold a picture until the next is due, less
+ * CCTV_RHYTHM_DUE_MARGIN_MS (Last-Modified and Date have whole seconds);
+ * every CCTV_RHYTHM_PROBE_EVERY-th cycle it also asks at half the period.
+ * After the due time it asks in the plain way (never twice within
+ * CCTV_FRAME_FRESH_MS). Without Last-Modified a changed picture is dated by
+ * the fetch that saw it only when the answer before was at most
+ * CCTV_RHYTHM_CHAIN_GAP_MS earlier. Every CCTV_FRAME_UNCONDITIONAL_EVERY-th
+ * upstream request for a camera goes without conditional headers.
+ * A Last-Modified more than CCTV_PICTURE_MAX_LAST_MODIFIED_AGE_MS before the
+ * operator's Date header is not the picture's time (some servers send the
+ * deploy time of a placeholder), and is never sent as If-Modified-Since.
+ */
+export const CCTV_RHYTHM_MIN_PERIOD_MS = 10_000;
+export const CCTV_RHYTHM_MAX_PERIOD_MS = 15 * 60_000;
+export const CCTV_RHYTHM_HISTORY = 8;
+export const CCTV_RHYTHM_CHAIN_GAP_MS = 15_000;
+export const CCTV_RHYTHM_DUE_MARGIN_MS = 2000;
+export const CCTV_RHYTHM_PROBE_EVERY = 4;
+export const CCTV_FRAME_UNCONDITIONAL_EVERY = 10;
+export const CCTV_PICTURE_MAX_LAST_MODIFIED_AGE_MS = 24 * 60 * 60 * 1000;

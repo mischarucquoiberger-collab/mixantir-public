@@ -4,6 +4,7 @@ import { fromDegrees } from '../../geo/ellipsoid.js';
 import { cssColor } from '../../render/color.js';
 import {
   findCamera,
+  findCredits,
   findDraw,
   findFrame,
   rendererOf,
@@ -89,6 +90,14 @@ export * from './model.js';
 export { createNewsSource } from './source.js';
 
 const FEED_UNAVAILABLE = msg('News feed unavailable');
+// World News API's pricing requires a backlink to its site on the free plan
+// (not on paid plans; DATA_SOURCES.md): on the map's credit line while Local
+// lists its reports, in addition to the Data attribution popover.
+const WORLD_NEWS_INLINE_CREDIT = Object.freeze({
+  text: 'World News API', // i18n-ignore: provider product name
+  href: 'https://worldnewsapi.com/',
+  inline: true,
+});
 // The providers a server without a news pipeline reads each section from,
 // by the key registry's ids (keySetupCore.mjs): name and variable. A copy, so
 // the layer pulls in no registry; a test holds the two together.
@@ -166,7 +175,8 @@ const emptyFeed = () => ({
 // once per area while the Local section is chosen (and with each refresh);
 // `area` is the area named at the view centre (`{key, name, kind, country}`,
 // null at sea), `areaPolygons` its outline and `areaAt` the point it was
-// named at; `readKey` the area `minor` is of.
+// named at; `readKey` the area `minor` is of; `areaKeyNeed` the key the
+// server said the area's reports need and it lacks (else null).
 const emptyInView = () => ({
   active: false,
   cell: null,
@@ -179,6 +189,7 @@ const emptyInView = () => ({
   areaAt: null,
   areaLoading: false,
   readKey: null,
+  areaKeyNeed: null,
 });
 
 /**
@@ -206,6 +217,8 @@ export function createNewsLayer({
   openUrl = (url) => globalThis.open?.(url, '_blank', 'noopener,noreferrer'),
   getViewCentre = viewCentre,
   registerCredit = registerDynamicCredit,
+  showInlineCredit = (host, credit) =>
+    findCredits(host)?.addStatic(credit) ?? null,
   pictureCards: drawPictureCards = null,
 } = {}) {
   if (
@@ -281,6 +294,19 @@ export function createNewsLayer({
       LIVEUAMAP_CREDIT,
       reports.some((r) => r?.kind === 'liveuamap'),
     );
+  let worldNewsCreditOff = null;
+  function syncWorldNewsCredit() {
+    const shown =
+      enabled &&
+      local() &&
+      localReports(NEWS_LOCAL_LIMIT).some((r) => r?.kind === 'worldnewsapi');
+    if (shown && !worldNewsCreditOff && viewer)
+      worldNewsCreditOff = showInlineCredit(viewer, WORLD_NEWS_INLINE_CREDIT);
+    else if (!shown && worldNewsCreditOff) {
+      worldNewsCreditOff();
+      worldNewsCreditOff = null;
+    }
+  }
   const notify = () => listener?.();
   const requestRender = () =>
     viewer && findFrame(viewer)?.requestRender?.('news');
@@ -874,6 +900,7 @@ export function createNewsLayer({
     renderMarkers(list, drawn);
     renderCountryBadges(list, drawn, labels);
     if (enabled) creditReports(drawn.filter((r) => r.pins.length && onMap(r)));
+    syncWorldNewsCredit();
     showOutlines(detail);
     // Culled before they are written: the far side never draws a frame.
     cullTargets = list.targets;
@@ -1210,9 +1237,35 @@ export function createNewsLayer({
     }
     // The area first: the read asks for its reports (and wakes its
     // country's national feeds on the server).
-    if ((await refreshArea(centre)) === 'superseded') return;
+    // While the area waits for its key, a forced refresh reads the outline
+    // again: it is how the layer learns that the key has arrived.
+    const reread = force && Boolean(inView.areaKeyNeed);
+    if ((await refreshArea(centre, { reread })) === 'superseded') return;
     // The section changed, or the layer went off, while the area was read.
     if (!local() || !enabled) return;
+    // The server said the area's reports need a key it lacks: show the key
+    // note without asking for them (the feed would answer 503).
+    if (
+      inView.areaKeyNeed &&
+      Object.hasOwn(NEWS_KEY_PROVIDERS, inView.areaKeyNeed)
+    ) {
+      inViewRequest?.abort();
+      inViewRequest = null;
+      needs = {
+        ...needs,
+        local: { id: inView.areaKeyNeed, rejected: false, quota: false },
+      };
+      inView = {
+        ...inView,
+        readKey: inView.area?.key ?? '',
+        minor: [],
+        loading: false,
+        error: null,
+      };
+      render();
+      notify();
+      return;
+    }
     const readKey = inView.area?.key ?? '';
     const held = inView.readKey === readKey && inView.minor;
     if (!force && (inViewRequest ? inViewRequestKey === readKey : held)) {
@@ -1282,11 +1335,16 @@ export function createNewsLayer({
   }
 
   // The area named at the view centre, read again only once the centre has
-  // left the one shown. Without one (at sea, or a server that names none)
-  // Local keeps to the radius. 'superseded' when a later look took over.
-  async function refreshArea(centre) {
+  // left the one shown, or with `reread` (while it waits for its key).
+  // Without one (at sea, or a server that names none) Local keeps to the
+  // radius. 'superseded' when a later look took over.
+  async function refreshArea(centre, { reread = false } = {}) {
     if (!source.getAreaOutline || noAreaRoute) return 'none';
-    if (inView.areaPolygons && inPolygons(inView.areaPolygons, centre)) {
+    if (
+      !reread &&
+      inView.areaPolygons &&
+      inPolygons(inView.areaPolygons, centre)
+    ) {
       // Back inside the area shown: a read still out for where the camera
       // was must not land over it.
       if (areaRequest) {
@@ -1302,6 +1360,7 @@ export function createNewsLayer({
     inView = { ...inView, areaLoading: true };
     notify();
     let found = null;
+    let failed = false;
     try {
       found = await source.getAreaOutline(centre, {
         signal: controller.signal,
@@ -1311,6 +1370,7 @@ export function createNewsLayer({
       // (or one that refuses the query) is not asked again.
       if (cause?.unavailable === true || cause?.status === 400)
         noAreaRoute = true;
+      else failed = true;
     }
     if (controller.signal.aborted || areaRequest !== controller)
       return 'superseded';
@@ -1320,6 +1380,19 @@ export function createNewsLayer({
       inView = { ...inView, areaLoading: false };
       notify();
       return 'superseded';
+    }
+    // A re-read (while the area waits for its key) that failed for a passing
+    // reason, with the centre still inside the area shown: keep that area
+    // and its key note; the next refresh asks again.
+    if (
+      reread &&
+      failed &&
+      inView.areaPolygons &&
+      inPolygons(inView.areaPolygons, centre)
+    ) {
+      inView = { ...inView, areaLoading: false };
+      notify();
+      return 'same';
     }
     const area = found?.area && found.polygons.length ? found.area : null;
     if (area)
@@ -1336,6 +1409,7 @@ export function createNewsLayer({
       areaPolygons: area ? found.polygons : null,
       areaAt: area ? centre : null,
       areaLoading: false,
+      areaKeyNeed: area ? (found.localKey?.key ?? null) : null,
     };
     render();
     notify();
@@ -1427,6 +1501,7 @@ export function createNewsLayer({
     );
     const nearby = localReports(NEWS_LOCAL_LIMIT);
     if (enabled) creditReports([...(local() ? nearby : listed), report]);
+    syncWorldNewsCredit();
     return {
       filters,
       hotspots: [
@@ -1481,7 +1556,7 @@ export function createNewsLayer({
     id: NEWS_LAYER_ID,
     name: 'News',
     icon: '◆',
-    source: 'GEV news',
+    source: 'Mixantir news',
     updateInterval: 120_000,
 
     init(nextViewer) {
@@ -1594,6 +1669,7 @@ export function createNewsLayer({
       overlayHost.clearSource(NEWS_OVERLAY_SOURCE_ID);
       overlayHost.setVisible(NEWS_OVERLAY_SOURCE_ID, false);
       drawPictureCards?.([], { selectedId: null });
+      syncWorldNewsCredit();
       requestRender();
       notify();
     },
@@ -1751,7 +1827,7 @@ export function createNewsLayer({
         ...(unavailable
           ? { status: 'unavailable', sourceUnavailable: true }
           : {}),
-        source: 'GEV news',
+        source: 'Mixantir news',
       };
     },
     destroy() {

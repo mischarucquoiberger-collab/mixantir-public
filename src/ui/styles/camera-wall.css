@@ -1,0 +1,1189 @@
+/* ── LIVE camera wall ────────────────────────────────────────────────────
+   The pill at the end of the top-center globe actions
+   (views/panels/CameraWallButton.vue) and the sheet it opens
+   (views/panels/CameraWall.vue): a dozen live pictures in fixed 16:9 boxes,
+   so nothing moves when a picture arrives. The sheet stops above the credit
+   line, which stays readable through a lighter band of the backdrop. The
+   colours are the camera popup's (entity-card.css): green for live, amber
+   for waiting or old, red for no picture. */
+
+/* ── The pill ── */
+/* Wider than the row's 36px circles (status.css): a dot and a word. */
+#top-center-actions button#camera-wall-open {
+  width: auto;
+  min-width: 36px;
+  gap: 7px;
+  padding-block: 0;
+  padding-inline: 12px;
+  border-color: rgba(75, 227, 160, 0.32);
+  border-radius: 18px;
+  color: rgba(236, 244, 248, 0.92);
+  font: 600 10px/1 var(--font-mono);
+  letter-spacing: 0.18em;
+}
+
+#top-center-actions button#camera-wall-open:hover,
+#top-center-actions button#camera-wall-open:focus-visible {
+  border-color: rgba(75, 227, 160, 0.62);
+  background: rgba(75, 227, 160, 0.1);
+}
+
+/* With LIVE ONLY off the pill says CCTV and opens the still wall: the row's
+   own neutral rim, no green (SPEC 22.9; the dot is not rendered then). */
+#top-center-actions
+  button#camera-wall-open:not([data-live]):not([data-running]) {
+  border-color: var(--glass-border);
+}
+
+#top-center-actions
+  button#camera-wall-open:not([data-live]):not([data-running]):hover,
+#top-center-actions
+  button#camera-wall-open:not([data-live]):not([data-running]):focus-visible {
+  border-color: var(--glass-border-hover);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.camera-wall-pill__dot,
+.camera-wall__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4be3a0;
+  box-shadow:
+    0 0 0 2px rgba(75, 227, 160, 0.16),
+    0 0 8px rgba(75, 227, 160, 0.55);
+}
+
+/* While the camera patrol runs the dot is a stop square beside STOP. */
+#camera-wall-open[data-running] .camera-wall-pill__dot {
+  border-radius: 2px;
+  background: currentColor;
+  box-shadow: none;
+}
+
+/* While the patrol runs the pill wears the row's "on" look (status.css,
+   #tilt-map-view[aria-pressed='true']). */
+#top-center-actions button#camera-wall-open[data-running] {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 14px rgba(0, 212, 255, 0.18);
+}
+
+#top-center-actions button#camera-wall-open[data-running]:hover,
+#top-center-actions button#camera-wall-open[data-running]:focus-visible {
+  background: rgba(0, 212, 255, 0.14);
+}
+
+/* While the patrol runs the other globe actions step back, so the camera's
+   name under the row can be read; they return under the pointer or the
+   keyboard. A phone keeps them: it has no pointer to bring them back. */
+body:not(.mobile-shell)
+  #top-center-actions:has(#camera-wall-open[data-running]):not(:hover)
+  > :not(#camera-wall-open):not(:focus-visible) {
+  opacity: 0.28;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* The glyph stands in for the word on a phone only. */
+#camera-wall-open .camera-wall-pill__icon {
+  display: none;
+}
+
+body.mobile-shell #top-center-actions button#camera-wall-open {
+  position: relative;
+  width: 36px;
+  gap: 0;
+  padding: 0;
+}
+
+body.mobile-shell #camera-wall-open .camera-wall-pill__word {
+  display: none;
+}
+
+body.mobile-shell #camera-wall-open .camera-wall-pill__icon {
+  display: inline-block;
+}
+
+body.mobile-shell #camera-wall-open .camera-wall-pill__dot {
+  position: absolute;
+  top: 5px;
+  inset-inline-end: 5px;
+  width: 6px;
+  height: 6px;
+}
+
+/* While the camera patrol runs, a phone shows the stop square alone, centred,
+   in place of the camera glyph: the word STOP does not fit there, and a
+   glyph with a corner dot did not read as a stop button. */
+body.mobile-shell #camera-wall-open[data-running] .camera-wall-pill__icon {
+  display: none;
+}
+
+body.mobile-shell #camera-wall-open[data-running] .camera-wall-pill__dot {
+  position: static;
+  width: 11px;
+  height: 11px;
+}
+
+/* Scene playback owns the cameras and the globe until Stop (recording.css
+   hides the other camera actions for the same reason). */
+body.scene-playback-mode #camera-wall-open {
+  display: none !important;
+}
+
+/* ── The sheet ── */
+.camera-wall {
+  --glass-bg: rgba(8, 11, 17, 0.94);
+  --camera-wall-columns: 4;
+  --camera-wall-rows: 3;
+  --camera-wall-gap: 10px;
+  /* Header, gaps, paddings and borders around the grid. */
+  --camera-wall-chrome: 112px;
+  --camera-wall-top: 24px;
+  /* Clears the credit line (bottom: 36px, foundation.css). */
+  --camera-wall-bottom: 72px;
+  inset: var(--camera-wall-top) 24px var(--camera-wall-bottom);
+  /* As wide as the screen allows, but never so wide that the rows of 16:9
+     tiles need more height than the screen has... */
+  /* ...and never narrower than a row of tiles as wide as a phone's (the
+     window allowing). A window too short for the rows at that width scrolls
+     the tiles, as a phone does: without this floor a short window (844x390)
+     gave a sheet 263px wide with its title one letter per line. */
+  --camera-wall-tile-min: 160px;
+  width: max(
+    min(
+      calc(100vw - 48px),
+      calc(
+        var(--camera-wall-columns) * var(--camera-wall-tile-min) +
+          (var(--camera-wall-columns) - 1) * var(--camera-wall-gap) + 40px
+      )
+    ),
+    min(
+      1240px,
+      calc(100vw - 48px),
+      calc(
+        (
+            100dvh - var(--camera-wall-top) - var(--camera-wall-bottom) -
+              var(--camera-wall-chrome) - (var(--camera-wall-rows) - 1) *
+              var(--camera-wall-gap)
+          ) /
+          var(--camera-wall-rows) * 16 / 9 * var(--camera-wall-columns) +
+          (var(--camera-wall-columns) - 1) * var(--camera-wall-gap) + 40px
+      )
+    )
+  );
+  max-width: none;
+  height: fit-content;
+  max-height: calc(100dvh - var(--camera-wall-top) - var(--camera-wall-bottom));
+  margin: auto;
+  padding: 16px;
+  color: var(--text-primary);
+  /* As the Data Library dialog (library.css): the blur keeps the HUD text
+     and the Stories note behind the sheet from showing through it. */
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  clip-path: var(--panel-surface-frame);
+  animation: camera-wall-in 180ms ease-out;
+}
+
+@keyframes camera-wall-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Dark enough to quiet the globe, lighter over the credit line. */
+.camera-wall::backdrop {
+  background: linear-gradient(
+    to top,
+    rgba(2, 4, 8, 0.2) 64px,
+    rgba(2, 4, 8, 0.68) 168px
+  );
+}
+
+.camera-wall__header {
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+}
+
+/* The live dot stands beside the title line (12px/1.3), not in the middle
+   of the three lines. */
+.camera-wall__dot {
+  align-self: flex-start;
+  margin-block-start: calc((12px * 1.3 - 7px) / 2);
+}
+
+.camera-wall__titles {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  /* Room for the title, the subtitle and one count line, kept while the
+     list loads (the count comes with it), so the sheet does not grow and
+     move when the boxes get their cameras. */
+  min-height: calc(12px * 1.3 + 12px * 1.4 + 10px * 1.4 + 2 * 2px);
+  align-content: start;
+}
+
+.camera-wall__title {
+  flex: none;
+  color: var(--text-primary);
+  font: 600 12px/1.3 var(--font-mono);
+  letter-spacing: 0.2em;
+}
+
+.camera-wall__subtitle,
+.camera-wall__count {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.camera-wall__subtitle {
+  color: var(--text-secondary);
+  font: 400 12px/1.4 var(--font-sans);
+}
+
+.camera-wall__count {
+  color: var(--text-secondary);
+  font: 400 10px/1.4 var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+.camera-wall__follow {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+
+.camera-wall__follow .ui-icon {
+  color: #ffd27a;
+  font-size: 15px;
+}
+
+/* A UiCloseButton (close-button.css). */
+.camera-wall__close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: rgba(236, 244, 248, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+}
+
+.camera-wall__close .ui-icon {
+  font-size: 18px;
+}
+
+.camera-wall__close:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.camera-wall__body {
+  position: relative;
+}
+
+.camera-wall__grid {
+  display: grid;
+  grid-template-columns: repeat(var(--camera-wall-columns), minmax(0, 1fr));
+  gap: var(--camera-wall-gap);
+}
+
+/* LOADING and CAMERA LIST UNAVAILABLE, over the empty boxes. */
+.camera-wall__notice {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: rgba(145, 237, 255, 0.72);
+  font: 600 11px/1.4 var(--font-mono);
+  letter-spacing: 0.24em;
+  text-align: center;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.camera-wall[data-phase='unavailable'] .camera-wall__notice {
+  color: rgba(255, 190, 120, 0.92);
+}
+
+.camera-wall[data-phase='unavailable'] .camera-wall-tile--placeholder {
+  opacity: 0.45;
+}
+
+/* ── A tile: a fixed 16:9 box ── */
+.camera-wall-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background:
+    radial-gradient(
+      circle at 20% 20%,
+      rgba(0, 244, 255, 0.07),
+      transparent 46%
+    ),
+    linear-gradient(180deg, rgba(8, 14, 19, 0.92), rgba(4, 7, 11, 0.98));
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+}
+
+button.camera-wall-tile {
+  cursor: pointer;
+  transition: border-color var(--transition-fast);
+}
+
+button.camera-wall-tile:hover {
+  border-color: rgba(54, 220, 255, 0.55);
+}
+
+/* The keyboard ring inside the tile, where the scrolling body cannot clip it. */
+button.camera-wall-tile:focus-visible {
+  outline-offset: -3px;
+}
+
+/* The picture fades in once, when it first arrives; a later picture replaces
+   it in place. */
+.camera-wall-tile__picture {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+}
+
+.camera-wall-tile[data-has-frame] > .camera-wall-tile__picture {
+  opacity: 1;
+  transition: opacity 420ms ease-out;
+}
+
+/* A last picture of a camera that is offline reads as old. */
+.camera-wall-tile[data-tone='bad'][data-has-frame]
+  > .camera-wall-tile__picture {
+  filter: grayscale(0.7) brightness(0.7);
+}
+
+/* Shade under the words, top and bottom, so they read over any picture. */
+.camera-wall-tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(
+      to top,
+      rgba(3, 5, 9, 0.96) 0%,
+      rgba(3, 5, 9, 0.9) 24%,
+      rgba(3, 5, 9, 0.3) 38%,
+      rgba(3, 5, 9, 0) 52%
+    ),
+    linear-gradient(to bottom, rgba(3, 5, 9, 0.5), rgba(3, 5, 9, 0) 32%);
+  pointer-events: none;
+}
+
+.camera-wall-tile--placeholder::after {
+  display: none;
+}
+
+/* A light sweep while a box waits for its first picture. */
+.camera-wall-tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    100deg,
+    transparent 24%,
+    rgba(0, 212, 255, 0.07) 44%,
+    rgba(170, 244, 255, 0.12) 50%,
+    rgba(0, 212, 255, 0.07) 56%,
+    transparent 76%
+  );
+  transform: translateX(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.camera-wall[data-phase='loading'] .camera-wall-tile--placeholder::before,
+.camera-wall-tile:is([data-state='loading'], [data-state='slow']):not(
+    [data-has-frame]
+  )::before {
+  opacity: 1;
+  animation: camera-wall-shimmer 1.6s linear infinite;
+}
+
+@keyframes camera-wall-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* The state in a box without a picture, centred in the band between the
+   tags at the top (8px + 20px) and the caption at the bottom (about 37px),
+   so it never touches either, on a phone tile as well. */
+.camera-wall-tile__wait {
+  position: absolute;
+  inset: 30px 0 40px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 0 12px;
+  color: rgba(145, 237, 255, 0.66);
+  font: 500 9px/1.4 var(--font-mono);
+  letter-spacing: 0.18em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.camera-wall-tile[data-tone='bad'] .camera-wall-tile__wait {
+  color: rgba(255, 176, 176, 0.9);
+}
+
+/* The state over a picture: a UiBadge (status-badge.css) on its own shade. */
+.camera-wall-tile__state {
+  --status-badge-color: #4be3a0;
+  --status-badge-border: rgba(75, 227, 160, 0.5);
+  --status-badge-background: rgba(4, 12, 9, 0.8);
+  position: absolute;
+  top: 8px;
+  inset-inline-start: 8px;
+  z-index: 2;
+  display: block;
+  max-width: calc(100% - 104px);
+  padding: 3px 7px;
+  overflow: hidden;
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.camera-wall-tile[data-state='live'] .camera-wall-tile__state::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-inline-end: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+}
+
+/* A healthy still is a snapshot, never LIVE: neutral, without the live dot. */
+.camera-wall-tile[data-tone='snapshot'] .camera-wall-tile__state {
+  --status-badge-color: #dbe4ee;
+  --status-badge-border: rgba(219, 228, 238, 0.42);
+  --status-badge-background: rgba(6, 9, 12, 0.8);
+}
+
+.camera-wall-tile[data-tone='snapshot'] .camera-wall-tile__state::before {
+  display: none;
+}
+
+.camera-wall-tile[data-tone='warn'] .camera-wall-tile__state {
+  --status-badge-color: #ffe59b;
+  --status-badge-border: rgba(255, 205, 92, 0.5);
+  --status-badge-background: rgba(14, 11, 4, 0.82);
+}
+
+.camera-wall-tile[data-tone='bad'] .camera-wall-tile__state {
+  --status-badge-color: #ffb0b0;
+  --status-badge-border: rgba(255, 102, 102, 0.55);
+  --status-badge-background: rgba(16, 5, 5, 0.82);
+}
+
+/* Daylight or night where the camera is. */
+.camera-wall-tile__sky {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 3px;
+  padding-inline: 5px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(5, 8, 11, 0.76);
+  color: rgba(255, 223, 160, 0.92);
+  font: 500 8px/1.2 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.camera-wall-tile__sky[data-sky='night'] {
+  color: rgba(176, 200, 255, 0.9);
+}
+
+.camera-wall-tile__sky .ui-icon {
+  font-size: 12px;
+}
+
+/* Camera, place and operator on the bottom shade. */
+.camera-wall-tile__caption {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  padding: 0 10px 8px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.camera-wall-tile__name,
+.camera-wall-tile__place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.camera-wall-tile__name {
+  color: rgba(244, 248, 250, 0.96);
+  font: 600 12px/1.3 var(--font-sans);
+}
+
+.camera-wall-tile__place {
+  color: rgba(199, 214, 222, 0.72);
+  font: 500 9px/1.3 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ── The bigger view's button on each tile (SPEC 25.2) ──
+   A tile is a button, so the bigger view is its own button beside it in the
+   tile's cell, laid over the tile's lower corner at the inline end; the
+   caption leaves it room. Always visible, a 32 px target. */
+.camera-wall-cell {
+  position: relative;
+  min-width: 0;
+}
+
+.camera-wall-cell .camera-wall-tile__caption {
+  padding-inline-end: 50px;
+}
+
+.camera-wall-tile__enlarge {
+  position: absolute;
+  inset-block-end: 8px;
+  inset-inline-end: 8px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(5, 8, 11, 0.72);
+  color: rgba(236, 244, 248, 0.9);
+  cursor: pointer;
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.camera-wall-tile__enlarge .ui-icon {
+  font-size: 17px;
+}
+
+.camera-wall-tile__enlarge:hover,
+.camera-wall-tile__enlarge:focus-visible {
+  color: #7af0ff;
+  border-color: rgba(54, 220, 255, 0.6);
+}
+
+/* The delay chip of a live tile stands above the button. */
+.camera-wall-cell .camera-wall-tile__behind {
+  bottom: 48px;
+}
+
+/* ── Smaller screens: 3 x 4, then 2 x 6 ── */
+@media (max-width: 1100px) {
+  .camera-wall {
+    --camera-wall-columns: 3;
+    --camera-wall-rows: 4;
+  }
+}
+
+/* A phone scrolls the tiles; the sheet stops above the tab bar, the voice
+   bar and the credit line (mobile-shell.css). */
+@media (max-width: 720px) {
+  .camera-wall {
+    --camera-wall-columns: 2;
+    --camera-wall-gap: 8px;
+    --camera-wall-top: calc(var(--mobile-top-inset, 0px) + 10px);
+    --camera-wall-bottom: calc(var(--mobile-tab-space, 58px) + 138px);
+    inset-inline: 10px;
+    width: calc(100vw - 20px);
+    padding: 12px;
+  }
+
+  .camera-wall::backdrop {
+    background: linear-gradient(
+      to top,
+      rgba(2, 4, 8, 0.2) calc(var(--mobile-tab-space, 58px) + 138px),
+      rgba(2, 4, 8, 0.68) calc(var(--mobile-tab-space, 58px) + 220px)
+    );
+  }
+
+  .camera-wall__header {
+    flex-wrap: wrap;
+  }
+
+  .camera-wall__close {
+    order: 1;
+  }
+
+  .camera-wall__follow {
+    order: 2;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .camera-wall-tile__name {
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .camera-wall {
+    animation: none;
+  }
+
+  .camera-wall-tile::before {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+
+  .camera-wall-tile[data-has-frame] > .camera-wall-tile__picture {
+    transition: none;
+  }
+}
+
+/* ── The live wall (LIVE ONLY, SPEC 22.5): a wall of playing video ──
+   The grid is set by the opening count (8: 4x2, 6: 3x2, 4: 2x2, 2: 2x1),
+   so fewer tiles get bigger boxes; each tile keeps its cell by its slot, so
+   nothing moves when a video starts or a box leaves. */
+.camera-wall[data-mode='live'] {
+  --camera-wall-columns: 4;
+  --camera-wall-rows: 2;
+}
+
+.camera-wall[data-mode='live'][data-columns='3'] {
+  --camera-wall-columns: 3;
+}
+
+.camera-wall[data-mode='live'][data-columns='2'] {
+  --camera-wall-columns: 2;
+}
+
+.camera-wall[data-mode='live'][data-columns='1'] {
+  --camera-wall-columns: 1;
+}
+
+.camera-wall[data-mode='live'][data-rows='1'] {
+  --camera-wall-rows: 1;
+}
+
+.camera-wall[data-phase='empty'] .camera-wall-tile--placeholder {
+  opacity: 0.45;
+}
+
+.camera-wall-tile__media-box {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  overflow: hidden;
+  background: #000;
+}
+
+.camera-wall-tile__media-box > .camera-wall-tile__media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+}
+
+.camera-wall-tile[data-has-media] .camera-wall-tile__media {
+  opacity: 1;
+  transition: opacity 420ms ease-out;
+}
+
+/* The live tone only while the video plays, with its live dot. */
+.camera-wall-tile[data-tone='live'] .camera-wall-tile__state {
+  --status-badge-color: #4be3a0;
+  --status-badge-border: rgba(75, 227, 160, 0.5);
+}
+
+.camera-wall-tile[data-tone='live'] .camera-wall-tile__state::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-inline-end: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+}
+
+/* SPEC 22.8: the live list loads while the server checks which cameras are
+   on air; that line stands under LOADING. */
+.camera-wall__notice:has(.camera-wall__notice-line) {
+  align-content: center;
+  gap: 8px;
+  padding-inline: 16px;
+}
+
+.camera-wall__notice-line {
+  display: block;
+  color: rgba(199, 214, 222, 0.72);
+  font: 500 9px/1.4 var(--font-mono);
+  letter-spacing: 0.16em;
+}
+
+/* The badge says LIVE VIDEO only; the delay is its own chip in the lower
+   right corner, just above the caption. */
+.camera-wall-tile__behind {
+  position: absolute;
+  inset-inline-end: 8px;
+  bottom: 44px;
+  z-index: 3;
+  max-width: calc(100% - 16px);
+  padding: 2px 6px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(5, 8, 11, 0.76);
+  color: rgba(199, 214, 222, 0.86);
+  font: 500 8px/1.2 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* A live tile's badge leaves room for the Day/Night tag only (LIVE VIDEO,
+   CONNECTING and RECONNECTING are short). */
+.camera-wall-tile--live .camera-wall-tile__state {
+  max-width: calc(100% - 84px);
+}
+
+/* The narrow sheet: a live wall of two columns, the tiles in slot order (a
+   wall of four columns there cut every word off). */
+@media (max-width: 720px) {
+  .camera-wall[data-mode='live'],
+  .camera-wall[data-mode='live'][data-columns='3'] {
+    --camera-wall-columns: 2;
+    --camera-wall-rows: 4;
+  }
+
+  .camera-wall[data-mode='live'] .camera-wall-cell {
+    grid-row: auto !important;
+    grid-column: auto !important;
+  }
+}
+
+/* ── The camera theater (src/ui/cctv/CctvTheater.vue, SPEC 25.2) ──
+   The camera panel's own picture, large, in the wall's language: the same
+   sheet, backdrop and tokens, stopping above the credit line. The panel's
+   frame box is shown in the stage on the panel's dark ground, letterboxed
+   in the camera's own proportions (object-fit: contain), never stretched or
+   cut; the digital zoom moves only the picture (its custom properties are
+   the stage's, so nothing stays on the frame box when it goes back). */
+.cctv-theater {
+  --glass-bg: rgba(8, 11, 17, 0.94);
+  --cctv-theater-top: 24px;
+  /* Clears the credit line (bottom: 36px, foundation.css), as the wall. */
+  --cctv-theater-bottom: 72px;
+  --cctv-theater-side: 24px;
+  inset: var(--cctv-theater-top) var(--cctv-theater-side)
+    var(--cctv-theater-bottom);
+  width: calc(100vw - 2 * var(--cctv-theater-side));
+  max-width: none;
+  height: calc(100dvh - var(--cctv-theater-top) - var(--cctv-theater-bottom));
+  max-height: none;
+  margin: auto;
+  padding: 14px 16px 10px;
+  color: var(--text-primary);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  clip-path: var(--panel-surface-frame);
+  animation: cctv-theater-in 160ms ease-out;
+}
+
+/* The sheet holds everything: it is what FULL SCREEN shows (the browser
+   refuses full screen for a <dialog> itself). */
+.cctv-theater__sheet {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+@keyframes cctv-theater-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.cctv-theater[data-phase='closing'] {
+  animation: cctv-theater-out 160ms ease-in forwards;
+}
+
+@keyframes cctv-theater-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+/* Light only round the credit line, under the sheet's bottom edge (72px) at
+   the bottom left, where it must stay readable: a window 400px wide (the
+   Cesium ion logo and "Data attribution" end near 265px; Google's logo
+   joins them when its tiles are on) that fades to dark over 40px to its
+   right and over 14px up to the edge. Everywhere else as dark as round the
+   sheet's sides, so no end of a panel or control shows half cut under the
+   edge (the CCTV panel's foot did). Four tiles side by side, none over
+   another (layers would darken each other). (The wall stays light up to
+   64px and fades to dark by 168px: beside its edge the app shows through.) */
+.cctv-theater::backdrop {
+  background:
+    linear-gradient(to top, rgba(2, 4, 8, 0.2) 58px, rgba(2, 4, 8, 0.74) 72px)
+      left top / 400px 100% no-repeat,
+    linear-gradient(to right, rgba(2, 4, 8, 0.2), rgba(2, 4, 8, 0.74)) left
+      400px bottom / 40px 58px no-repeat,
+    radial-gradient(
+        40px 14px at left bottom,
+        rgba(2, 4, 8, 0.2),
+        rgba(2, 4, 8, 0.74)
+      )
+      left 400px top / 40px calc(100% - 58px) no-repeat,
+    linear-gradient(rgba(2, 4, 8, 0.74) 0 0) left 440px top / 100% 100%
+      no-repeat;
+  animation: cctv-theater-backdrop-in 160ms ease-out;
+}
+
+.cctv-theater[data-phase='closing']::backdrop {
+  animation: cctv-theater-backdrop-out 160ms ease-in forwards;
+}
+
+/* The HUD's corner read-outs sit behind the sheet; the bottom ones would
+   peek out half cut under its edge ("AIS: --"), so they wait while it is
+   open. */
+body:has(> .cctv-theater[open]) .hud-corner {
+  visibility: hidden;
+}
+
+@keyframes cctv-theater-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes cctv-theater-backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Full screen: the sheet fills the screen, on the panel's dark ground. */
+.cctv-theater__sheet:fullscreen {
+  padding: 12px 18px 8px;
+  background: rgb(4, 6, 10);
+  color: var(--text-primary);
+}
+
+.cctv-theater__sheet:fullscreen::backdrop {
+  background: #000;
+}
+
+/* The head: the camera, its place and operator, the panel's badge and note. */
+.cctv-theater__head {
+  gap: 14px;
+  min-height: 0;
+  padding-bottom: 10px;
+}
+
+.cctv-theater__titles {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cctv-theater__title {
+  overflow: hidden;
+  color: rgba(244, 248, 250, 0.96);
+  font: 600 14px/1.3 var(--font-sans);
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.cctv-theater__place {
+  margin: 0;
+  overflow: hidden;
+  color: rgba(199, 214, 222, 0.72);
+  font: 500 10px/1.3 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.cctv-theater__status {
+  display: grid;
+  flex: none;
+  /* The note's line is kept while it is empty (one line of .cctv-feed-note,
+     9px at 1.3), so the picture does not jump between cameras. */
+  grid-template-rows: auto minmax(calc(9px * 1.3), auto);
+  justify-items: end;
+  gap: 4px;
+  max-width: 45%;
+}
+
+.cctv-theater__badge {
+  padding: 5px 10px;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.cctv-theater__note {
+  min-height: 0;
+  text-align: end;
+}
+
+/* The stage: the panel's dark ground, the picture as large as it allows. */
+.cctv-theater__stage {
+  --cctv-theater-zoom: 1;
+  --cctv-theater-x: 0px;
+  --cctv-theater-y: 0px;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: #020407;
+  cursor: zoom-in;
+  touch-action: none;
+}
+
+.cctv-theater__stage[data-zoomed] {
+  cursor: grab;
+}
+
+.cctv-theater__stage[data-zoomed]:active {
+  cursor: grabbing;
+}
+
+.cctv-theater__stage > .cctv-frame-wrap {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.cctv-theater__stage :is(#cctv-frame, #cctv-video) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: contain;
+  transform: translate(var(--cctv-theater-x), var(--cctv-theater-y))
+    scale(var(--cctv-theater-zoom));
+  transform-origin: center;
+}
+
+.cctv-theater__stage :is(#cctv-frame, #cctv-video)[hidden] {
+  display: none;
+}
+
+.cctv-theater__stage .cctv-frame-caption {
+  font-size: 13px;
+  letter-spacing: 0.24em;
+}
+
+/* In the theater the bigger view has nothing to open; the save stays. */
+.cctv-theater__stage .cctv-frame-tools__btn--big {
+  display: none;
+}
+
+.cctv-theater__stage .cctv-frame-tools {
+  top: 10px;
+  right: 10px;
+}
+
+/* One calm row of large controls under the picture. */
+.cctv-theater__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 22px;
+}
+
+.cctv-theater__group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cctv-theater__btn.ui-button--action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 40px;
+  min-height: 40px;
+  padding-block: 0;
+  padding-inline: 14px;
+  border-radius: 9px;
+  color: rgba(236, 244, 248, 0.86);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+
+.cctv-theater__btn--icon.ui-button--action {
+  width: 40px;
+  padding-inline: 0;
+}
+
+.cctv-theater__btn .ui-icon {
+  font-size: 18px;
+}
+
+.cctv-theater__btn[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cctv-theater__btn[aria-disabled='true']:hover {
+  color: rgba(236, 244, 248, 0.86);
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* The chevrons point the way the row runs. */
+html[dir='rtl'] .cctv-theater__flip {
+  transform: scaleX(-1);
+}
+
+.cctv-theater__zoom {
+  min-width: 82px;
+  color: var(--text-secondary);
+  font: 500 10px/1 var(--font-mono);
+  letter-spacing: 0.12em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.cctv-theater__hints {
+  margin: 0;
+  color: rgba(199, 214, 222, 0.5);
+  font: 400 10px/1.4 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+/* A narrow window (the phone shell): the theater fills it, the row wraps,
+   the hints for a keyboard and a wheel go. */
+@media (max-width: 720px) {
+  .cctv-theater {
+    --cctv-theater-top: 0px;
+    --cctv-theater-bottom: 0px;
+    --cctv-theater-side: 0px;
+    padding: calc(var(--mobile-top-inset, 0px) + 10px) 10px 12px;
+    border-radius: 0;
+    clip-path: none;
+  }
+
+  .cctv-theater::backdrop {
+    background: rgba(2, 4, 8, 0.86);
+  }
+
+  .cctv-theater__head {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .cctv-theater__status {
+    grid-template-rows: none;
+    justify-items: start;
+    max-width: none;
+    width: 100%;
+    grid-auto-flow: column;
+    justify-content: start;
+    align-items: center;
+  }
+
+  /* The stage takes the picture's own proportions (not the full height,
+     which left tall black bands round a small picture); the sheet centres
+     it between the head and the controls. */
+  .cctv-theater__sheet {
+    justify-content: center;
+  }
+
+  .cctv-theater__stage {
+    flex: 0 1 auto;
+    width: 100%;
+    aspect-ratio: var(--cctv-theater-aspect, 16 / 9);
+  }
+
+  .cctv-theater__controls {
+    gap: 8px 12px;
+  }
+
+  .cctv-theater__btn.ui-button--action {
+    padding-inline: 11px;
+  }
+
+  .cctv-theater__hints {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cctv-theater,
+  .cctv-theater[data-phase='closing'],
+  .cctv-theater::backdrop,
+  .cctv-theater[data-phase='closing']::backdrop {
+    animation: none;
+  }
+}

@@ -78,3 +78,32 @@ layer's hexagon grid; the complete resolved dependency inventory remains in
 - Source: <https://github.com/uber/h3-js>
 - License: Apache License 2.0
 - License text: <https://www.apache.org/licenses/LICENSE-2.0>
+
+## three.js (Jarvis's orb)
+
+- Package: `three` r187 (0.187.0), shipped as files in
+  `public/jarvis/vendor/three/` (the core build and six postprocessing
+  modules, with its `LICENSE`), not through npm: Jarvis's orb runs in its own
+  frame and needs this release, while MapillaryJS keeps 0.134.0
+- Author: Copyright © 2010-2026 three.js authors
+- Source: <https://github.com/mrdoob/three.js>
+- License: MIT
+- License text: `public/jarvis/vendor/three/LICENSE`
+
+## Redaction (Jarvis's talk)
+
+- Font: Redaction (regular, italic, bold, and the graded faces Redaction 10,
+  20, 35, 50 and 70), shipped as files in `public/jarvis/vendor/fonts/` from
+  the owner's JARVIS page (scripts/sync-jarvis.mjs)
+- Author: Copyright 2019 MCKL Inc.
+- License: SIL Open Font License 1.1 (also available under the LGPL 2.1)
+- License text: `public/jarvis/vendor/fonts/LICENSE-redaction.txt`
+
+## Doto (Jarvis's talk)
+
+- Font: Doto, shipped as a file in `public/jarvis/vendor/fonts/` from the
+  owner's JARVIS page (scripts/sync-jarvis.mjs)
+- Author: Copyright 2024 The Doto Project Authors
+  (<https://github.com/oliverlalan/Doto>)
+- License: SIL Open Font License 1.1
+- License text: `public/jarvis/vendor/fonts/LICENSE-doto.txt`

@@ -1,0 +1,352 @@
+/* Jarvis's talk and caption: the one style sheet a host loads. Everything here applies only
+   inside an element marked .jarvis-ui (mountConversation and mountCaption put the class on
+   their roots; the standalone page carries it on <body>) or to the talk's own classes
+   (.jarvis-talk…). No rule here matches html, body, *, a bare element or a bare pseudo-class,
+   and the keyframes carry our own names. The tokens live here, on .jarvis-ui, and nowhere else. */
+
+@font-face { font-family: "Redaction"; src: url("../vendor/fonts/redaction-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Redaction"; src: url("../vendor/fonts/redaction-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Redaction"; src: url("../vendor/fonts/redaction-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Redaction 10"; src: url("../vendor/fonts/redaction-10-latin-400-normal.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Redaction 20"; src: url("../vendor/fonts/redaction-20-latin-400-normal.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Redaction 35"; src: url("../vendor/fonts/redaction-35-latin-400-normal.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Redaction 50"; src: url("../vendor/fonts/redaction-50-latin-400-normal.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Redaction 70"; src: url("../vendor/fonts/redaction-70-latin-400-normal.woff2") format("woff2"); font-display: block; }
+
+/* ---------- the tokens ---------- */
+
+.jarvis-ui {
+  --off: #000000;
+  --paper: #EEF0F3;
+  --ash: #8C9199;
+  --line: rgba(238, 240, 243, .28);
+  --sub-r: #FF2A3C;
+  --sub-g: #2CFF5A;
+  --sub-b: #2F4DFF;
+
+  /* Every script the serif does not cover falls back to the system serif of that script. */
+  --serif: "Redaction", "Iowan Old Style", "Times New Roman", "Hiragino Mincho ProN", "Noto Serif", serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* The type scale: the answer, the line, the person's words, the small, the tiny. */
+  --text-reply: clamp(1.25rem, 1.05rem + 0.6vw, 1.5rem);
+  --reply-lh: 1.45;
+  --text-line: 1.125rem;
+  --text-user: 1rem;
+  --text-small: 0.875rem;
+  --text-tiny: 0.75rem;
+
+  --ease: cubic-bezier(.65, 0, .25, 1);
+
+  /* The talk's geometry (laid out below; the standalone page sets its orb above it from --talk-h). */
+  --measure: 60ch;
+  --exchange-lines: 5;
+  --exchange-h: calc(var(--text-reply) * var(--reply-lh) * var(--exchange-lines));
+  --line-h: calc(var(--text-line) * 1.5 + 1rem + 1px);
+  --talk-head: 0.5rem;
+  --talk-gap: 1rem;
+  --talk-hint: 1.5rem;
+  --talk-foot: max(1rem, env(safe-area-inset-bottom));
+  --talk-h: calc(var(--talk-head) + var(--exchange-h) + var(--talk-gap) + var(--line-h) + var(--talk-hint) + var(--talk-foot));
+}
+
+/* Short windows (a phone held sideways, the on-screen keyboard up): fewer exchange lines so
+   that the orb, the words and the line fit; lower still, one line: the line is always on screen. */
+@media (max-height: 480px) {
+  .jarvis-ui {
+    --exchange-lines: 2;
+    --talk-head: 0.25rem;
+    --talk-gap: 0.5rem;
+  }
+}
+@media (max-height: 300px) {
+  .jarvis-ui {
+    --exchange-lines: 1;
+    --talk-hint: 0px;
+  }
+}
+
+/* ---------- the root: its own type, whatever the host's page inherits ---------- */
+
+/* The colour and the face on the root itself, so a host's rule for its element (say p) does not win. */
+.jarvis-ui {
+  color: var(--paper);
+  font-family: var(--serif);
+}
+:where(.jarvis-ui) {
+  font-size: 1rem;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-transform: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+:where(.jarvis-ui), :where(.jarvis-ui) *, :where(.jarvis-ui) *::before, :where(.jarvis-ui) *::after { box-sizing: border-box; }
+:where(.jarvis-ui) :where(button, textarea) { font: inherit; color: inherit; }
+:where(.jarvis-ui) :focus-visible {
+  outline: 1px solid var(--paper);
+  outline-offset: 4px;
+}
+
+:where(.jarvis-ui) .visually-hidden {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:where(.jarvis-ui) .text-button {
+  appearance: none;
+  font-family: var(--serif);
+  font-style: normal;
+  letter-spacing: normal;
+  text-transform: none;
+  background: none;
+  border: 0;
+  padding: 0.25rem 0;
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--ash);
+  cursor: pointer;
+  border-radius: 0;
+  transition: color 160ms ease;
+}
+:where(.jarvis-ui) .text-button:hover { color: var(--paper); }
+
+/* ---------- the exchange ---------- */
+
+:where(.jarvis-ui) .column {
+  width: 100%;
+  max-width: var(--measure);
+  margin: 0 auto;
+}
+
+:where(.jarvis-ui) .turn { margin: 0 0 1.25rem; }
+:where(.jarvis-ui) .turn:last-child { margin-bottom: 0; }
+
+:where(.jarvis-ui) .turn-user {
+  font-family: var(--serif);
+  font-size: var(--text-user);
+  font-style: italic;
+  color: var(--ash);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: 0.625rem;
+}
+
+:where(.jarvis-ui) .turn-reply {
+  font-size: var(--text-reply);
+  line-height: var(--reply-lh);
+}
+:where(.jarvis-ui) .turn-reply p { margin: 0 0 0.6em; text-wrap: balance; overflow-wrap: anywhere; }
+/* The answer's paragraphs take the answer's type, whatever a host's rule for p says. */
+:where(.jarvis-ui) .turn-reply p:where(:not(.status)) { color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; }
+:where(.jarvis-ui) .turn-reply p:last-child { margin-bottom: 0; }
+
+:where(.jarvis-ui) .turn-reply pre {
+  margin: 0 0 0.9em;
+  padding: 0.25em 0 0.25em 1rem;
+  border-left: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--paper);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+:where(.jarvis-ui) .turn-reply pre:last-child { margin-bottom: 0; }
+
+:where(.jarvis-ui) .status {
+  margin: 0;
+  font-family: var(--serif);
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: normal;
+  font-size: var(--text-small);
+  line-height: 1.5;
+  color: var(--ash);
+}
+
+:where(.jarvis-ui) .turn-error p { margin: 0 0 0.25rem; }
+:where(.jarvis-ui) .turn-error .text-button { color: var(--paper); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 0.25em; }
+
+/* The caption's paragraph (mountCaption): its own type and the browser's usual paragraph margin,
+   whatever a host's rule for p says. */
+:where(.jarvis-ui) .caption__words p { margin: 1em 0; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; }
+
+/* ---------- word resolve: coarse bitmap to clean serif, fringe converging. Every step keeps
+   the serif's fallbacks, so a script the face does not cover keeps one face and one width. ---------- */
+
+:where(.jarvis-ui) .w { display: inline-block; white-space: pre; }
+
+:where(.jarvis-ui) .w.is-resolving {
+  animation: jarvis-resolve 420ms linear both;
+}
+
+@keyframes jarvis-resolve {
+  0%     { font-family: "Redaction 70", "Iowan Old Style", "Times New Roman", "Hiragino Mincho ProN", "Noto Serif", serif; text-shadow: -4px 0 0 rgba(255, 42, 60, .85), 4px 0 0 rgba(47, 77, 255, .85); opacity: .35; }
+  8%     { opacity: 1; }
+  16.6%  { font-family: "Redaction 70", "Iowan Old Style", "Times New Roman", "Hiragino Mincho ProN", "Noto Serif", serif; }
+  16.7%  { font-family: "Redaction 50", "Iowan Old Style", "Times New Roman", "Hiragino Mincho ProN", "Noto Serif", serif; }
+  33.3%  { font-family: "Redaction 50", "Iowan Old Style", "Times New Roman", "Hiragino Mincho ProN", "Noto Serif", serif; }
+  33.4%  { font-family: "Redaction 35", "Iowan Old Style", "Times New Roman", "Hiragino Mincho ProN", "Noto Serif", serif; }
+  50%    { font-family: "Redaction 35", "Iowan Old Style", "Times New Roman", "Hiragino Mincho ProN", "Noto Serif", serif; }
+  50.1%  { font-family: "Redaction 20", "Iowan Old Style", "Times New Roman", "Hiragino Mincho ProN", "Noto Serif", serif; }
+  66.6%  { font-family: "Redaction 20", "Iowan Old Style", "Times New Roman", "Hiragino Mincho ProN", "Noto Serif", serif; }
+  66.7%  { font-family: "Redaction 10", "Iowan Old Style", "Times New Roman", "Hiragino Mincho ProN", "Noto Serif", serif; }
+  83.3%  { font-family: "Redaction 10", "Iowan Old Style", "Times New Roman", "Hiragino Mincho ProN", "Noto Serif", serif; }
+  83.4%  { font-family: "Redaction", "Iowan Old Style", "Times New Roman", "Hiragino Mincho ProN", "Noto Serif", serif; }
+  100%   { font-family: "Redaction", "Iowan Old Style", "Times New Roman", "Hiragino Mincho ProN", "Noto Serif", serif; text-shadow: 0 0 0 rgba(255, 42, 60, 0), 0 0 0 rgba(47, 77, 255, 0); opacity: 1; }
+}
+
+:where(.jarvis-ui) .w.is-fading { animation: jarvis-fade-in 180ms ease-out both; }
+@keyframes jarvis-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Laid out but not yet spoken: holds its place, unseen. */
+:where(.jarvis-ui) .w.is-pending, :where(.jarvis-ui) pre.is-pending { visibility: hidden; }
+
+/* ---------- the talk ---------- */
+
+.jarvis-talk {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+.jarvis-talk[data-open="true"] {
+  opacity: 1;
+  transition: opacity 320ms var(--ease);
+}
+.jarvis-talk > * {
+  width: 100%;
+  max-width: var(--measure);
+  margin-inline: auto;
+  flex: none;
+}
+.jarvis-talk[data-open="true"] > * { pointer-events: auto; }
+
+/* ---------- the exchange: fixed height, the newest words at its foot, its top dissolving ---------- */
+
+.jarvis-talk__exchange {
+  flex: 1 1 var(--exchange-h);
+  height: var(--exchange-h);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  text-align: center;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 2.5rem);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 2.5rem);
+}
+.jarvis-talk__exchange::-webkit-scrollbar { display: none; }
+.jarvis-talk__exchange:focus { outline: none; }
+
+/* One block's height of room above the first turn, so the turns can always sit at the foot
+   and only the scroll position (never the layout) moves as words arrive. */
+.jarvis-talk__column::before {
+  content: "";
+  display: block;
+  height: var(--exchange-h);
+}
+
+.jarvis-talk .turn-reply p { text-wrap: balance; }
+.jarvis-talk .turn-reply pre {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  text-align: left;
+}
+.jarvis-talk pre.is-fading { animation: jarvis-fade-in 240ms ease-out both; }
+.jarvis-talk .turn-note { margin-bottom: 1.25rem; }
+/* "Thinking…" keeps one answer line's height; over the laid-out answer it sits on its first line,
+   so taking it away moves nothing. */
+.jarvis-talk .turn-reply { position: relative; }
+.jarvis-talk .turn-reply > .turn-status { line-height: calc(var(--text-reply) * var(--reply-lh)); }
+.jarvis-talk .turn-reply > .turn-status.is-over { position: absolute; top: 0; left: 0; right: 0; }
+/* A long word (an address, a long German or Arabic word) wraps where it must. */
+.jarvis-talk .w.w-long { display: inline; white-space: normal; overflow-wrap: anywhere; }
+.jarvis-talk .turn-error .text-button { margin-top: 0.125rem; }
+
+.jarvis-talk__rows:empty { display: none; }
+
+/* ---------- the line ---------- */
+
+.jarvis-talk__line {
+  position: relative;
+  margin-top: var(--talk-gap);
+  border-bottom: 1px solid var(--line);
+  transition: border-color 160ms ease;
+}
+.jarvis-talk__line:focus-within { border-bottom-color: var(--paper); }
+
+.jarvis-talk__input {
+  display: block;
+  color: var(--paper);
+  font-family: var(--serif);
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: normal;
+  width: 100%;
+  height: calc(var(--text-line) * 1.5 + 1rem);
+  margin: 0;
+  padding: 0.5rem 3.75rem;
+  border: 0;
+  outline: 0;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  font-size: var(--text-line);
+  line-height: 1.5;
+  text-align: center;
+  caret-color: var(--paper);
+  scrollbar-width: none;
+}
+.jarvis-talk__input::placeholder { color: var(--ash); opacity: 1; }
+/* the hairline carries the focus for the line */
+.jarvis-talk__input:focus-visible { outline: none; }
+
+.jarvis-talk__send {
+  position: absolute;
+  right: 0;
+  bottom: calc(0.5rem + (var(--text-line) * 1.5 - var(--text-small) * 1.2) / 2 - 0.25rem);
+  color: var(--paper);
+}
+.jarvis-talk__send[hidden] { display: none; }
+
+.jarvis-talk__hint {
+  height: var(--talk-hint);
+  font-family: var(--serif);
+  letter-spacing: normal;
+  margin: 0 auto;
+  padding-top: 0.5rem;
+  font-size: var(--text-tiny);
+  line-height: 1rem;
+  color: var(--ash);
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 200ms ease, visibility 0s linear 200ms;
+}
+.jarvis-talk[data-hint="on"] .jarvis-talk__hint { opacity: 1; visibility: visible; transition: opacity 200ms ease, visibility 0s; }
+
+@media (max-height: 300px) {
+  .jarvis-talk__hint { display: none; }
+  .jarvis-talk__exchange {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 0.5rem);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 0.5rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.jarvis-ui) .text-button { transition: none; }
+  .jarvis-talk, .jarvis-talk[data-open="true"], .jarvis-talk__line, .jarvis-talk__hint { transition-duration: 1ms; }
+}

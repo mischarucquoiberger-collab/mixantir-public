@@ -1,0 +1,7 @@
+node_modules/
+release/
+generated/
+build/icon.icns
+build/icon.iconset/
+build/icon.source.json
+.DS_Store

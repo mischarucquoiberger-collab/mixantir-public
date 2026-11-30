@@ -304,3 +304,40 @@ test('a one-word layer name that is a French word is not an echo', async (t) => 
   await hud._updateSummary(false, true);
   assert.equal(shown(), summary);
 });
+
+const KEYLESS_FIRES = {
+  id: 'local-firms',
+  name: 'FIRMS Active Fires',
+  enabled: true,
+  stats: { count: 0, keyRequired: true, error: 'KEY REQUIRED' },
+};
+const FAILED_FLIGHTS = {
+  id: 'flights',
+  name: 'Live Flights',
+  enabled: true,
+  stats: { count: 0, error: 'feed down', status: 'unavailable' },
+};
+const QUIET_REPLY = {
+  summary: 'Quiet over the plains',
+  feedState: 'unavailable',
+};
+
+test('a layer that only waits for its key adds no warning to the summary line', async (t) => {
+  const { hud, shown } = createHud(t, QUIET_REPLY, {
+    locale: 'en',
+    places: ['Austin'],
+    layers: () => [KEYLESS_FIRES],
+  });
+  await hud._updateSummary(false, true);
+  assert.equal(shown(), 'Quiet over the plains');
+});
+
+test('a failed feed beside a layer that waits for its key is the only name warned', async (t) => {
+  const { hud, shown } = createHud(t, QUIET_REPLY, {
+    locale: 'en',
+    places: ['Austin'],
+    layers: () => [KEYLESS_FIRES, FAILED_FLIGHTS],
+  });
+  await hud._updateSummary(false, true);
+  assert.equal(shown(), 'UNAVAILABLE | Quiet over the plains | LIVE FLIGHTS');
+});

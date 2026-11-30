@@ -230,6 +230,27 @@ test('outlines keep valid rings, borders and named disputed areas', () => {
   );
 });
 
+test("an outline's missing-key hint is kept only when the server sent a valid one", () => {
+  assert.deepEqual(
+    normalizeOutlinePayload({
+      localKey: { key: 'worldnewsapi', error: 'no_key' },
+    }).localKey,
+    { key: 'worldnewsapi' },
+  );
+  for (const localKey of [
+    { key: 'BAD KEY', error: 'no_key' },
+    { key: 'worldnewsapi', error: 'other' },
+    'worldnewsapi',
+    null,
+  ]) {
+    assert.equal(
+      Object.hasOwn(normalizeOutlinePayload({ localKey }), 'localKey'),
+      false,
+    );
+  }
+  assert.equal(Object.hasOwn(normalizeOutlinePayload({}), 'localKey'), false);
+});
+
 test('a point outline names its area, and Local keeps to it', () => {
   const box = [
     [35, 48],

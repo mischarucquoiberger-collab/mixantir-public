@@ -470,8 +470,8 @@ export function createGevActionRunner({
         return {
           ...denied,
           unavailable: true,
-          error: 'Stories is unavailable in this host.',
-          say: 'Stories is unavailable in this host.',
+          error: 'Stories is unavailable.',
+          say: 'Stories is unavailable.',
         };
       // Opening Stories can stop the voice session that requested it. The
       // action was applied even when that session is no longer current.
@@ -1817,7 +1817,7 @@ export function createGevActionRunner({
       return clearAnnotations(annotations);
     }
 
-    throw new Error(`Unknown GEV tool: ${name}`);
+    throw new Error(`Unknown Mixantir tool: ${name}`);
   };
   // Lifetimes: the runner lives for the page (area handles included, so an
   // outline stays countable across mic sessions); conversation state — the

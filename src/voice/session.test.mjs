@@ -723,3 +723,33 @@ test('OpenAI composite chat Stop cancels only the reply in progress', async () =
   assert.equal(adapter.cancelTurn(), false);
   adapter.stop();
 });
+
+// A voice session is the app's own sound: at its start the opening's song,
+// if it still plays on the web page, gives way (SPEC 17.2 point 9;
+// src/intro/director.js listens for this window event).
+test('a voice session that starts says gev:app-sound once; a text chat or one that cannot start says nothing', async () => {
+  const heard = [];
+  const saved = globalThis.dispatchEvent;
+  globalThis.dispatchEvent = (event) => {
+    heard.push(event.type);
+    return true;
+  };
+  try {
+    const text = fixture();
+    await text.session.start({ textOnly: true });
+    assert.deepEqual(heard, [], 'a text chat makes no sound');
+    text.session.destroy();
+    const f = fixture();
+    await f.session.start();
+    assert.deepEqual(heard, ['gev:app-sound']);
+    // Already listening: a second start does nothing.
+    await f.session.start();
+    assert.deepEqual(heard, ['gev:app-sound']);
+    f.session.destroy();
+    await f.session.start();
+    assert.deepEqual(heard, ['gev:app-sound']);
+  } finally {
+    if (saved) globalThis.dispatchEvent = saved;
+    else delete globalThis.dispatchEvent;
+  }
+});

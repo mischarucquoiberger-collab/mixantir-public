@@ -223,15 +223,51 @@ export function createMilitarySource({
   };
 }
 
+/**
+ * The vessels feed. With `keyStatusUrl` (opt-in: a server that has the
+ * route), each snapshot first asks it until it has said a key is set; a
+ * server that says it has none is not asked for rows. Without it, or once a
+ * key has been seen, the rows request leaves in the tick the snapshot is
+ * asked for, as before.
+ */
 export function createVesselSource({
   fetchImpl = defaultFetch,
   apiUrl = '/api/vessels',
   origin = () => globalThis.location?.origin || 'http://localhost',
+  keyStatusUrl = null,
 } = {}) {
+  let keyed = false;
+  /** The refusal a keyless server's status asks for, else null. */
+  async function readKeyStatus(signal) {
+    try {
+      const response = await fetchImpl(
+        new URL(keyStatusUrl, origin()).toString(),
+        { signal, cache: 'no-store' },
+      );
+      if (response?.status !== 200) {
+        await response?.body?.cancel?.();
+        return null;
+      }
+      const payload = await response.json();
+      if (payload?.hasKey === true) keyed = true;
+      if (payload?.hasKey !== false) return null;
+      return new LiveSourceError('key-required', 'AISSTREAM_API_KEY not set', {
+        status: 503,
+        source: 'Vessels',
+      });
+    } catch {
+      return null;
+    }
+  }
   return {
     // i18n-ignore: feed source name, replaced by the provider from each snapshot and reported to AI tools
     label: 'Vessels',
     async getSnapshot({ maxRows = 12000, area } = {}, { signal } = {}) {
+      if (typeof keyStatusUrl === 'string' && !keyed) {
+        const refusal = await readKeyStatus(signal); // a LiveSourceError, or null
+        if (refusal) throw refusal;
+        signal?.throwIfAborted();
+      }
       const url = new URL(apiUrl, origin());
       url.searchParams.set('maxRows', String(maxRows));
       // An area asks for the vessels around a point; servers that hold every

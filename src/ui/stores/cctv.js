@@ -22,8 +22,16 @@ export const useCctvStore = defineStore('gev-cctv', () => {
   const frame = shallowRef(null);
   /** Whether the live video surface replaces the still frame. */
   const live = shallowRef(false);
-  /** `{label, state}` for the source badge; null until first synced. */
+  /**
+   * `{label, state, tone}` for the source badge (`tone`: '', 'live', 'warn'
+   * or 'bad'); null until first synced.
+   */
   const sourceBadge = shallowRef(null);
+  /**
+   * What the panel says about the picture (`presentCctvFeed()`): `{cameraId,
+   * state, tone, label, placeholder, note, preview}`; null until first synced.
+   */
+  const feed = shallowRef(null);
   /**
    * The camera picker: `{options: [{value, label}], note, disabled,
    * selection: {value}|{index}|null}`; null until first rendered.
@@ -54,9 +62,14 @@ export const useCctvStore = defineStore('gev-cctv', () => {
     live.value = Boolean(on);
   }
 
-  /** @param {{label: string, state: string}} next */
+  /** @param {{label: string, state: string, tone?: string}} next */
   function setSourceBadge(next) {
     sourceBadge.value = markRaw(next);
+  }
+
+  /** @param {object|null} next */
+  function setFeed(next) {
+    feed.value = next ? markRaw(next) : null;
   }
 
   /** @param {object} next */
@@ -75,6 +88,7 @@ export const useCctvStore = defineStore('gev-cctv', () => {
     frame,
     live,
     sourceBadge,
+    feed,
     summary,
     picker,
     publish,
@@ -82,6 +96,7 @@ export const useCctvStore = defineStore('gev-cctv', () => {
     setFrame,
     setLive,
     setSourceBadge,
+    setFeed,
     setSummary,
     setPicker,
   };

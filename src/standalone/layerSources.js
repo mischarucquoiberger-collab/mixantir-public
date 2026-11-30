@@ -40,6 +40,7 @@ export function createStandaloneLayerSources(
   const installationTiles = createMapTiles({
     selectDecoded: ({ military }) => ({ military }),
   });
+  const vesselsUrl = import.meta.env?.VITE_AIS_LIVE_API_URL || '/api/vessels';
   const defaults = {
     ...createReferenceSources(),
     directions: createDirectionsSource(),
@@ -47,7 +48,11 @@ export function createStandaloneLayerSources(
     flights: createFlightSource(),
     military: createMilitarySource(),
     vessels: createVesselSource({
-      apiUrl: import.meta.env?.VITE_AIS_LIVE_API_URL || '/api/vessels',
+      apiUrl: vesselsUrl,
+      // The built-in route says whether its key is set; another vessels
+      // server may not have that route.
+      keyStatusUrl:
+        vesselsUrl === '/api/vessels' ? '/api/vessels/status' : null,
       // Resolved against the document's address, which a panel host may
       // serve from its own scheme.
       origin: () => globalThis.document?.baseURI ?? 'http://localhost',

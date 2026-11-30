@@ -641,6 +641,64 @@ export const DATA_CREDITS = [
       '(low-volume public feed; catalog cached, frames proxied on demand)',
   },
   {
+    key: 'ohgo-cctv',
+    html:
+      'CCTV cameras &amp; frames (Ohio): ' +
+      '<a href="https://www.ohgo.com/" target="_blank" rel="noopener">OHGO</a>, Ohio Department of Transportation, ' +
+      'through the <a href="https://publicapi.ohgo.com/" target="_blank" rel="noopener">OHGO Public API</a> ' +
+      '(<a href="https://publicapi.ohgo.com/docs/terms-of-use" target="_blank" rel="noopener">terms of use</a>)',
+  },
+  {
+    key: 'drivenc-cctv',
+    html:
+      'CCTV cameras &amp; frames (North Carolina): ' +
+      '<a href="https://www.drivenc.gov/" target="_blank" rel="noopener">DriveNC</a>, North Carolina Department of Transportation, ' +
+      'through the <a href="https://www.drivenc.gov/developers/doc" target="_blank" rel="noopener">DriveNC developer API</a>',
+  },
+  {
+    key: 'idaho-511-cctv',
+    html:
+      'CCTV cameras &amp; frames (Idaho): ' +
+      '<a href="https://511.idaho.gov/" target="_blank" rel="noopener">Idaho 511</a>, Idaho Transportation Department, ' +
+      'through the <a href="https://511.idaho.gov/developers/doc" target="_blank" rel="noopener">Idaho 511 developer API</a> ' +
+      '(not to be sold or distributed for profit)',
+  },
+  {
+    key: 'ga-511-cctv',
+    html:
+      'CCTV cameras &amp; frames (Georgia): ' +
+      '<a href="https://511ga.org/" target="_blank" rel="noopener">511GA</a>, Georgia Department of Transportation, ' +
+      'through the <a href="https://511ga.org/developers/doc" target="_blank" rel="noopener">511GA developer API</a>',
+  },
+  {
+    key: 'udot-cctv',
+    html:
+      'CCTV cameras &amp; frames (Utah): ' +
+      '<a href="https://www.udottraffic.utah.gov/" target="_blank" rel="noopener">UDOT Traffic</a>, Utah Department of Transportation, ' +
+      'through the <a href="https://www.udottraffic.utah.gov/developers/doc" target="_blank" rel="noopener">UDOT Traffic developer API</a>',
+  },
+  {
+    key: 'az-511-cctv',
+    html:
+      'CCTV cameras &amp; frames (Arizona): ' +
+      '<a href="https://www.az511.com/" target="_blank" rel="noopener">AZ511</a>, Arizona Department of Transportation, ' +
+      'through the <a href="https://www.az511.com/developers/doc" target="_blank" rel="noopener">AZ511 developer API</a>',
+  },
+  {
+    key: 'nevada-511-cctv',
+    html:
+      'CCTV cameras &amp; frames (Nevada): ' +
+      '<a href="https://www.nvroads.com/" target="_blank" rel="noopener">Nevada 511</a>, Nevada Department of Transportation, ' +
+      'through the <a href="https://www.nvroads.com/developers/doc" target="_blank" rel="noopener">Nevada 511 developer API</a>',
+  },
+  {
+    key: 'la-511-cctv',
+    html:
+      'CCTV cameras &amp; frames (Louisiana): ' +
+      '<a href="https://www.511la.org/" target="_blank" rel="noopener">511LA</a>, Louisiana Department of Transportation and Development, ' +
+      'through the <a href="https://www.511la.org/developers/doc" target="_blank" rel="noopener">511LA developer API</a>',
+  },
+  {
     key: 'tallinn-cctv',
     html:
       'CCTV cameras &amp; frames (Tallinn): City of Tallinn — ' +

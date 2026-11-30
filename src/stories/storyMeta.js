@@ -102,7 +102,7 @@ export function clockText(s, chapterIndex) {
       n: chapterIndex + 1,
       total: s.chapters.length,
     }),
-    small: t('GEV scene'),
+    small: t('Mixantir scene'),
   };
 }
 
@@ -123,7 +123,7 @@ export function chapterTitle(story, c) {
 
 /** The story's time window as the feed shows it. */
 export function windowText() {
-  return t('GEV scene');
+  return t('Mixantir scene');
 }
 
 /** Stamp for a chapter or key moment: its place on the scene's clock. */

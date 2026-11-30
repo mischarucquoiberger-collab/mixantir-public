@@ -1,7 +1,19 @@
-import { getLocale, keepCodesWithValues, msg, t, tn } from '../i18n/index.js';
-import { cctvSourceLabelText, cctvSourceMessageText } from './cctvFrames.js';
+import {
+  formatNumber,
+  getLocale,
+  keepCodesWithValues,
+  msg,
+  t,
+  tn,
+} from '../i18n/index.js';
+import {
+  CCTV_FEED_WORDS,
+  cctvSourceLabelText,
+  cctvSourceMessageText,
+} from './cctvFrames.js';
 
 import { createCctvVideoSurface } from './cctvVideo.js';
+import { THEATER_VIDEO_FPS, cctvVideoDrawWidth } from './cctvTheater.js';
 import { presentCctvCalibration } from './cctvCalibration.js';
 import { roundHeadingDegrees } from '../data/headingDegrees.js';
 export function _calBadgeLabel(badge) {
@@ -17,6 +29,12 @@ export function _calBadgeLabel(badge) {
   }
 }
 
+/**
+ * From this many KEY NOT SET notes on, the panel folds them into one summary
+ * row (with a CAMERA SOURCES shortcut); fewer show as they always did.
+ */
+export const CCTV_NOTES_FOLD_MIN = 2;
+
 /** A picker option for a camera. */
 function pickerOption(camera, id = camera.id) {
   return { value: id, label: `${camera.city} · ${camera.name}` };
@@ -28,13 +46,69 @@ function outsideNoteText(count) {
     count,
     '{count} more camera outside this view · pan or zoom out',
     '{count} more cameras outside this view · pan or zoom out',
+    { count: formatNumber(count) },
   );
 }
 
 /**
- * The panel's buttons, CAL chip and meta line for a camera state, as the CCTV
- * panel view renders them. Pure: the picker, frame, source badge, calibration
- * readout and summary stay with the controls.
+ * The camera panel's notes: a pack whose key is not set or was refused (from
+ * the layer's `packNotes`), and a camera list that could not be read. Each
+ * names the variable to fix; a pack's title is data and is not translated.
+ * @param {unknown} notes
+ * @returns {{pack: string, kind: string, title: string, text: string,
+ *   hint: string}[]}
+ */
+export function presentCctvPackNotes(notes) {
+  if (!Array.isArray(notes)) return [];
+  const presented = [];
+  for (const note of notes) {
+    const pack = note?.pack;
+    const kind = note?.kind;
+    if (kind === 'key-missing') {
+      presented.push({
+        pack,
+        kind,
+        title: note.title,
+        text: t(CCTV_FEED_WORDS.keyNotSet),
+        hint: t(CCTV_FEED_WORDS.keyAdd, { envVar: note.keyEnv }),
+      });
+    } else if (kind === 'key-rejected') {
+      presented.push({
+        pack,
+        kind,
+        title: note.title,
+        text: t('KEY REJECTED'),
+        hint: t(CCTV_FEED_WORDS.keyCheck, { envVar: note.keyEnv }),
+      });
+    } else if (kind === 'list-unavailable') {
+      // LIVE ONLY shows no sample camera, so it does not say it does.
+      presented.push({
+        pack,
+        kind,
+        title: t(CCTV_FEED_WORDS.listUnavailable),
+        text: note.live === true ? '' : t(CCTV_FEED_WORDS.samplesShown),
+        hint: '',
+      });
+    } else if (kind === 'no-live') {
+      presented.push({
+        pack,
+        kind,
+        title: t('NO LIVE CAMERA ON AIR'),
+        text: t(
+          'No camera is sending live video right now. Switch LIVE ONLY off to see snapshot cameras.',
+        ),
+        hint: '',
+      });
+    }
+  }
+  return presented;
+}
+
+/**
+ * The panel's buttons, CAL chip, meta line and pack notes (`notes`, from
+ * `presentCctvPackNotes`) for a camera state, as the CCTV panel view renders
+ * them. Pure: the picker, frame, source badge, calibration readout and summary
+ * stay with the controls.
  * @param {object|null} state Camera layer UI state.
  * @param {boolean} enabled Whether the layer is on.
  */
@@ -49,6 +123,8 @@ export function presentCctvPanel(state, enabled) {
   // (color-coded volumes). The click handler cycles; this renders.
   const coverage = state?.coverageMode || (state?.showCoverage ? 'on' : 'off');
   const autoHop = !!state?.autoHop;
+  // SPEC 22.4: on unless the layer says otherwise.
+  const liveOnly = state?.liveOnly !== false;
   const showProjection = state?.showProjection !== false;
   // CAL badge (cctv-v2 design §3b, amended by LOCKED §9.2 — panel-only, no
   // in-world tint): three states from cctv.js's deriveCalBadge. Unsaved live
@@ -78,6 +154,11 @@ export function presentCctvPanel(state, enabled) {
       active: showProjection,
       text: showProjection ? t('PROJECTION ON') : t('PROJECTION OFF'),
     },
+    liveOnly: {
+      active: liveOnly,
+      text: liveOnly ? t('LIVE ONLY ON') : t('LIVE ONLY OFF'),
+      title: t('Show only cameras whose live video is on air now'),
+    },
     quality: {
       label: dirty
         ? t('CAL · EDITED (UNSAVED)')
@@ -85,7 +166,42 @@ export function presentCctvPanel(state, enabled) {
       calBadge: dirty ? 'edited' : badge || '',
     },
     meta: metaText(state, enabled, activeCamera, catalogCount),
+    camera: presentCctvCamera(activeCamera, enabled),
     calibration: presentCctvCalibration(state, enabled),
+    notes: presentCctvPackNotes(state?.packNotes),
+    notesFold: presentCctvNotesFold(state?.packNotes),
+  };
+}
+
+/**
+ * Whether the panel folds its KEY NOT SET notes into one summary row: `count`
+ * of them, folded from CCTV_NOTES_FOLD_MIN on. A refused key and an unreadable
+ * camera list are never counted (and never folded).
+ * @param {unknown} notes The layer's `packNotes`.
+ * @returns {{count: number, on: boolean}}
+ */
+function presentCctvNotesFold(notes) {
+  const count = Array.isArray(notes)
+    ? notes.filter((note) => note?.kind === 'key-missing').length
+    : 0;
+  return { count, on: count >= CCTV_NOTES_FOLD_MIN };
+}
+
+/**
+ * The shown camera as the camera theater's head names it (SPEC 25.2): its
+ * id, name, city, operator (the meta line's provider) and feed type; null
+ * while the layer is off or no camera is active. Names are data.
+ */
+function presentCctvCamera(activeCamera, enabled) {
+  if (!enabled || !activeCamera) return null;
+  return {
+    id: String(activeCamera.id ?? ''),
+    name: String(activeCamera.name ?? ''),
+    city: String(activeCamera.city ?? ''),
+    operator: cctvSourceLabelText(
+      activeCamera.sourceLabel || activeCamera.provider || '',
+    ),
+    feedType: String(activeCamera.feedType || ''),
   };
 }
 
@@ -121,19 +237,65 @@ function metaText(state, enabled, activeCamera, catalogCount) {
       ),
     );
   }
+  // A live list being read, or read empty before the server finished
+  // checking (live.ready false, SPEC 22.14): the server is checking which
+  // cameras are on air. A list that could not be read has no live summary.
+  if (
+    state?.liveOnly !== false &&
+    (state?.catalogLoading ||
+      (enabled && catalogCount === 0 && state?.live?.ready === false))
+  )
+    return t('CHECKING WHICH CAMERAS ARE ON AIR');
+  // An empty live list: the same words as its panel note.
+  if (
+    enabled &&
+    catalogCount === 0 &&
+    Array.isArray(state?.packNotes) &&
+    state.packNotes.some((note) => note?.kind === 'no-live')
+  )
+    return t('NO LIVE CAMERA ON AIR');
   if (catalogCount > 0)
     return enabled
       ? tn(
           catalogCount,
           '{count} camera loaded · click a camera to activate',
           '{count} cameras loaded · click a camera to activate',
+          { count: formatNumber(catalogCount) },
         )
       : tn(
           catalogCount,
           '{count} camera loaded · enable CCTV to activate',
           '{count} cameras loaded · enable CCTV to activate',
+          { count: formatNumber(catalogCount) },
         );
   return t('Enable CCTV to load camera intersections');
+}
+
+/** How often the panel looks again while the manager settles a switch-on. */
+export const CCTV_ENABLE_CATCH_UP_MS = 100;
+/** At most this many looks in a row (30 s), then the next notification. */
+export const CCTV_ENABLE_CATCH_UP_MAX = 300;
+
+/**
+ * One timer while the layer reads on and the manager not yet: it renders the
+ * last state again. Cleared as soon as both agree (or the layer reads off).
+ * @param {boolean} waiting
+ */
+function _cctvEnableCatchUp(waiting) {
+  if (!waiting) {
+    clearTimeout(this._cctvEnableCatchUpTimer);
+    this._cctvEnableCatchUpTimer = null;
+    this._cctvEnableCatchUpTries = 0;
+    return;
+  }
+  if (this._cctvEnableCatchUpTimer) return;
+  if ((this._cctvEnableCatchUpTries || 0) >= CCTV_ENABLE_CATCH_UP_MAX) return;
+  this._cctvEnableCatchUpTries = (this._cctvEnableCatchUpTries || 0) + 1;
+  this._cctvEnableCatchUpTimer = setTimeout(() => {
+    this._cctvEnableCatchUpTimer = null;
+    _renderCctvState.call(this, this._cctvState);
+  }, CCTV_ENABLE_CATCH_UP_MS);
+  this._cctvEnableCatchUpTimer?.unref?.();
 }
 
 export function _renderCctvState(state) {
@@ -154,6 +316,10 @@ export function _renderCctvState(state) {
     ? state.count
     : cameras.length;
   const enabled = !!state?.enabled && !!this.actions.isEnabled();
+  // The layer says on before the manager marks it on (after its enable and
+  // first update): this render shows the panel off, its buttons disabled. An
+  // empty list sends no later notification, so look again until it agrees.
+  _cctvEnableCatchUp.call(this, !!state?.enabled && !enabled);
   const activeId = state?.activeCameraId || '';
   const activeCamera = state?.activeCamera || null;
   const selectionRevision = Number(state?.activeCameraReselection);
@@ -275,18 +441,35 @@ export function _renderCctvState(state) {
     enabled && !!activeCamera?.isVideo && !activeCamera?.browserMediaUrl;
   this.store.setLive(liveIntent);
   if (this._cctvVideo) {
+    // The camera theater shows this very canvas large (SPEC 25.2): while it is
+    // open (the panel's data-cctv-theater) the canvas paints even when the
+    // panel is folded, at the width it is shown at and up to 30 fps.
+    const inTheater = () =>
+      this._cctvPanel?.hasAttribute?.('data-cctv-theater') === true;
     const visible =
       liveIntent &&
       !document.hidden &&
-      !this._cctvPanel?.classList.contains('collapsed');
+      (inTheater() || !this._cctvPanel?.classList.contains('collapsed'));
     if (!visible || this._cctvVideoCameraId !== activeId) {
       this._cctvVideoSurface?.stop();
       this._cctvVideoSurface = null;
     }
     this._cctvVideoCameraId = activeId;
     if (visible && !this._cctvVideoSurface) {
-      this._cctvVideoSurface = createCctvVideoSurface(this._cctvVideo, () =>
-        this.cctv.getActiveVideoElement?.(),
+      const canvas = this._cctvVideo;
+      this._cctvVideoSurface = createCctvVideoSurface(
+        canvas,
+        () => this.cctv.getActiveVideoElement?.(),
+        {
+          drawWidth: (video) =>
+            cctvVideoDrawWidth({
+              videoWidth: video.videoWidth,
+              videoHeight: video.videoHeight,
+              shown: canvas.getBoundingClientRect?.(),
+              dpr: globalThis.devicePixelRatio,
+            }),
+          frameRate: () => (inTheater() ? THEATER_VIDEO_FPS : 15),
+        },
       );
     }
   }
@@ -319,6 +502,37 @@ export function _renderCctvState(state) {
     state?.summary ||
       t('Enable CCTV to start camera-linked intelligence summaries.'),
   );
+  this._syncCctvFeedTicker(enabled && !!activeCamera);
+}
+
+/**
+ * Keep the 1 Hz feed ticker while a camera is shown (D1): each tick asks the
+ * layer for the active camera's feed fields and re-words the badge and note,
+ * so ages move and a state shows about a second after the picture. A tick
+ * does nothing while the page is hidden, or when the layer reports no feed
+ * for the very camera the panel shows (a harness that sets the badge by hand
+ * renders a fixture camera with the layer off).
+ * @param {boolean} wanted
+ */
+export function _syncCctvFeedTicker(wanted) {
+  if (wanted && !this.destroyed) {
+    if (this._cctvFeedTicker) return;
+    this._cctvFeedTicker = setInterval(() => {
+      if (this.destroyed) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const shown = this._cctvState?.activeCamera;
+      const live = this.cctv?.getActiveFeed?.();
+      if (!shown || !live || live.id !== shown.id) return;
+      this._syncCctvSourceBadge(
+        shown,
+        !!this._cctvState?.enabled && !!this.actions.isEnabled(),
+      );
+    }, 1000);
+    this._cctvFeedTicker?.unref?.();
+    return;
+  }
+  clearInterval(this._cctvFeedTicker);
+  this._cctvFeedTicker = null;
 }
 
 export function _typeCctvSummary(text) {

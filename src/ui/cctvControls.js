@@ -1,6 +1,7 @@
 import {
   EMPTY_CCTV_FRAME,
   _clearCctvFrame,
+  _clearCctvFrameTimers,
   _queueCctvFrame,
   _setCctvFrame,
   _settleCctvFrame,
@@ -15,6 +16,7 @@ import {
   _calBadgeLabel,
   _renderCctvState,
   _publishCctvChip,
+  _syncCctvFeedTicker,
   _typeCctvSummary,
   _updateCctvSyncChip,
 } from './cctvPresentation.js';
@@ -61,6 +63,11 @@ export class CctvControls {
     this._cctvChip = null;
     this._cctvFrameRequestToken = 0;
     this._cctvFramePreloader = null;
+    // The pending picture request's two timers (slow, deadline) and the 1 Hz
+    // ticker that re-words the badge and note while a camera is shown.
+    this._cctvFrameSlowTimer = null;
+    this._cctvFrameDeadlineTimer = null;
+    this._cctvFeedTicker = null;
     this._frame = EMPTY_CCTV_FRAME;
     this._calibrationEdit = null;
     this._actionGeneration = 0;
@@ -80,7 +87,8 @@ export class CctvControls {
       if (this._cctvPanel)
         this._videoVisibilityObserver.observe(this._cctvPanel, {
           attributes: true,
-          attributeFilter: ['class', 'hidden'],
+          // data-cctv-theater: the camera theater opened or closed.
+          attributeFilter: ['class', 'hidden', 'data-cctv-theater'],
         });
       this.listen(document, 'visibilitychange', () =>
         this._renderCctvState(this._cctvState),
@@ -107,6 +115,9 @@ export class CctvControls {
   }
   _clearCctvFrame(...args) {
     return _clearCctvFrame.call(this, ...args);
+  }
+  _clearCctvFrameTimers(...args) {
+    return _clearCctvFrameTimers.call(this, ...args);
   }
   _setCctvFrame(...args) {
     return _setCctvFrame.call(this, ...args);
@@ -144,6 +155,9 @@ export class CctvControls {
   _updateCctvSyncChip(...args) {
     return _updateCctvSyncChip.call(this, ...args);
   }
+  _syncCctvFeedTicker(...args) {
+    return _syncCctvFeedTicker.call(this, ...args);
+  }
   _initCctvPanel(...args) {
     return _initCctvPanel.call(this, ...args);
   }
@@ -160,10 +174,15 @@ export class CctvControls {
     this._cctvUnsubscribe = null;
     this._calibrationEdit?.(false);
     this._clearCctvFrame();
+    this._clearCctvFrameTimers();
+    clearInterval(this._cctvFeedTicker);
+    this._cctvFeedTicker = null;
     clearInterval(this._cctvSummaryTypingTimer);
     clearTimeout(this._cctvChipHideTimer);
+    clearTimeout(this._cctvEnableCatchUpTimer);
     this._cctvSummaryTypingTimer = null;
     this._cctvChipHideTimer = null;
+    this._cctvEnableCatchUpTimer = null;
     this._publishCctvChip({ visible: false, stopped: true });
   }
 }

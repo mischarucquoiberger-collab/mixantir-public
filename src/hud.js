@@ -48,7 +48,6 @@ import {
 import {
   hudSummaryMatchesProvenance,
   provenanceLine,
-  provenanceTag,
 } from './data/layerSnapshot.js';
 import { DEFAULT_HUD_LAYOUT, normalizeHudLayout } from './hudLayouts.js';
 import {
@@ -1038,9 +1037,8 @@ export class IntelHUD {
     // newer view's lookup.
     if (revision === this._summaryRevision) this._placeLabels = labels;
     const locale = getLocale();
-    const layerContext = hudSummaryLayerContext(
-      this._dataManager?.getAll?.() || [],
-    );
+    const layers = this._dataManager?.getAll?.() || [];
+    const layerContext = hudSummaryLayerContext(layers);
     // Outside English a layer's state id is left out: the model echoes it,
     // and `overall` already carries the state.
     const named = ({ feedState, ...layer }) => ({
@@ -1069,7 +1067,7 @@ export class IntelHUD {
     // before the layer states are left out, and the English names and ids of
     // translated layers, which a reply in another language must not echo.
     Object.defineProperties(context, {
-      warning: { value: provenanceTag(feedProvenance) },
+      warning: { value: hudTelemetryProvenance(layers) },
       englishLayerWords: {
         value: layerContext.enabledLayers
           .filter(({ name }) => localizeLayerName(name) !== name)

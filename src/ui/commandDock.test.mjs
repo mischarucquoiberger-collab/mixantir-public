@@ -11,6 +11,8 @@ import { useLocationStore } from './stores/location.js';
 import { useOmnibarStore } from './stores/omnibar.js';
 import { useVoiceStore } from './stores/voice.js';
 import { useGlobeActionsStore } from './stores/globeActions.js';
+import { useJarvisStore } from './stores/jarvis.js';
+import { createVoiceControl } from '../voice/control.js';
 import { LocationControls } from './locationControls.js';
 import { LocationSearch } from './locationSearch.js';
 import { LocationNavigation } from './locationNavigation.js';
@@ -898,7 +900,7 @@ test('a command leads only on its exact name, and never the mic or cockpit', asy
   }
   // Still offered, after the first row.
   await type('mic');
-  assert.ok(omnibarRows().includes('mic: Talk to GEV'));
+  assert.ok(omnibarRows().includes('mic: Talk to Mixantir'));
   await type('Fly');
   assert.ok(omnibarRows().includes('plan: Enter cockpit'));
   // A search word alone only finds its command, after the first row.
@@ -1730,7 +1732,7 @@ const ENTER_TABLE = [
   ['Cockpit Country', 'search(Cockpit Country)'],
   ['enter cockpit', 'control_cockpit'],
   ['mic', 'search(mic)'],
-  ['Talk to GEV', 'mic'],
+  ['Talk to Mixantir', 'mic'],
   ['display', 'nothing'],
   ['turn on', 'nothing'],
   ['flights', 'layer(flights,on)'],
@@ -1946,7 +1948,7 @@ test('a row chosen with the keys stays chosen when rows arrive above it', async 
   // Choose Ask GEV, the second row, before the suggestions come in.
   assert.deepEqual(omnibarRows(), [
     'place: Go to Paris',
-    'ask: Ask GEV: “Paris”',
+    'ask: Ask Mixantir: “Paris”',
   ]);
   await key('ArrowDown');
   await settle();
@@ -2081,4 +2083,78 @@ test('bundled place names never default to an action', async (t) => {
     }
   assert.ok(sample.length > 1900, `${sample.length} names`);
   assert.deepEqual(wrong, []);
+});
+
+// SPEC 24: while Jarvis is on and the old bar is mounted (the phone layout,
+// the last resort; this fixture mounts no talk), every text in the bar and
+// the chat that names the assistant says Jarvis (the switch of the field's
+// sentence); the app's own name stays. The command row of the live
+// conversation is "Live conversation" while he is on, so that "Talk to
+// Jarvis" names only the orb; that name still runs it exactly.
+test('with the old bar mounted while Jarvis is on (phone, last resort), the bar and the chat name him; off, Mixantir', async (t) => {
+  const { $, pinia, input, type } = omnibarFixture(t);
+  const ui = createVoiceControl({ panel: true, store: useVoiceStore(pinia) });
+  t.after(() => ui?.remove());
+  const jarvis = useJarvisStore(pinia);
+  const names = () => ({
+    field: input.getAttribute('aria-label'),
+    mic: $('.omnibar-mic').getAttribute('aria-label'),
+    chat: $('#gev-chat-panel .gev-chat-header strong').textContent.trim(),
+    message: $('#gev-chat-input').getAttribute('aria-label'),
+    box: $('#gev-chat-input').getAttribute('placeholder'),
+    mini: $('.gev-voice-mini-who[translate="no"]').textContent.trim(),
+    card: $('#gev-voice-card-assistant .gev-voice-card-who').textContent.trim(),
+  });
+  const said = (name) => ({
+    field: `Search places, layers and things on the map, or ask ${name}`,
+    mic: `Talk to ${name}`,
+    chat: `${name.toUpperCase()} CHAT`,
+    message: `Message ${name}`,
+    box: `Ask ${name} anything about the map…`,
+    mini: name,
+    card: name,
+  });
+  const settleNames = async () => {
+    await nextTick();
+    await nextTick();
+  };
+  await settleNames();
+  assert.deepEqual(names(), said('Mixantir'));
+  await type('Paris');
+  assert.ok(omnibarRows().includes('ask: Ask Mixantir: “Paris”'));
+
+  jarvis.setPhase('waiting');
+  await settleNames();
+  assert.deepEqual(names(), said('Jarvis'));
+  await type('Lisbon');
+  assert.ok(
+    omnibarRows().includes('ask: Ask Jarvis: “Lisbon”'),
+    omnibarRows().join(' | '),
+  );
+  await type('mic');
+  assert.ok(
+    omnibarRows().includes('mic: Live conversation'),
+    omnibarRows().join(' | '),
+  );
+  assert.equal(
+    omnibarRows().some((row) => row.includes('Talk to Jarvis')),
+    false,
+    "the orb's name is not a row's",
+  );
+  await type('talk to jarvis');
+  assert.equal(
+    omnibarRows()[0],
+    'mic: Live conversation',
+    'the old name finds it',
+  );
+  await type('live conversation');
+  assert.equal(omnibarRows()[0], 'mic: Live conversation', 'its own name too');
+  // The app's own name stays.
+  assert.equal($('#title-wordmark').textContent, 'MIXANTIR');
+
+  jarvis.setPhase('off');
+  await settleNames();
+  assert.deepEqual(names(), said('Mixantir'));
+  await type('mic');
+  assert.ok(omnibarRows().includes('mic: Talk to Mixantir'));
 });

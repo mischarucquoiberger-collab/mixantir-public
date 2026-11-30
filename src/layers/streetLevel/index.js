@@ -633,6 +633,7 @@ export function createStreetLevelLayer({
         count: coverage.count,
         loading: coverage.loading,
         keyRequired: coverage.keyRequired,
+        keyRejected: coverage.keyRejected === true,
         keyAlternatives: keyAlternatives(snapshots),
         // A rejected key's message names the fix; a missing one says so.
         error: keyLabel

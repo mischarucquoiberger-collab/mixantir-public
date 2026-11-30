@@ -17,7 +17,12 @@ import {
 } from '../search/placeSuggestions.js';
 import { shownLayerName } from './layerNames.js';
 import { featureGuideFor } from './omnibarGuide.js';
-import { enterDefault, isPlaceWord, orderForEnter } from './omnibarEnter.js';
+import {
+  enterDefault,
+  isPlaceWord,
+  lineEnterDefault,
+  orderForEnter,
+} from './omnibarEnter.js';
 import {
   hasActionVerb,
   isPanelText,
@@ -658,8 +663,23 @@ export const COMMANDS = Object.freeze([
   cmd('radio', msg('Enable Radio'), 'radio music news listen', 'radio', {
     kind: 'radio',
   }),
-  cmd('voice', msg('Talk to GEV'), 'voice mic microphone talk speak', 'radar', {
-    kind: 'mic',
+  Object.freeze({
+    ...cmd(
+      'voice',
+      msg('Talk to Mixantir'),
+      'voice mic microphone talk speak live conversation',
+      'radar',
+      {
+        kind: 'mic',
+      },
+    ),
+    // Its label while Jarvis is on (createOmnibar's `jarvis`). It starts
+    // the live conversation, another voice than his, so it does not take
+    // the orb's own name ("Talk to Jarvis", src/jarvis/talk/words.js).
+    jarvisLabel: msg('Live conversation'),
+    // Further exact names (the Enter rule (b), omnibarEnter.js): typing or
+    // saying "Talk to Jarvis" still starts it, as it did under that label.
+    names: [msg('Talk to Jarvis')],
   }),
 ]);
 
@@ -685,9 +705,13 @@ function labelledCommand(text) {
   if (!needle) return null;
   return (
     COMMANDS.find((command) => {
-      const labels = [command.label, t(command.label)].map((label) =>
-        label.toLowerCase(),
-      );
+      const labels = [
+        command.label,
+        t(command.label),
+        ...[command.jarvisLabel, ...(command.names ?? [])]
+          .filter(Boolean)
+          .flatMap((label) => [label, t(label)]),
+      ].map((label) => label.toLowerCase());
       return (
         labels.includes(needle) || labels.map(withoutPrefix).includes(needle)
       );
@@ -837,12 +861,14 @@ function coordinateRow(target, text) {
   };
 }
 
-const askRow = (text) => ({
+const askRow = (text, jarvis = false) => ({
   key: 'ask',
   kind: 'ask',
   icon: null,
   query: text,
-  label: t('Ask GEV: “{query}”', { query: text }),
+  label: jarvis
+    ? t('Ask Jarvis: “{query}”', { query: text })
+    : t('Ask Mixantir: “{query}”', { query: text }),
   hint: t('Opens chat'),
 });
 /** `shown`: the place as typed, for the label ("İstanbul", "iPhone store"). */
@@ -887,7 +913,7 @@ const layerRow = (layer, enabled = !layer.enabled, { best = false } = {}) => ({
         ? t('Turn on')
         : t('Turn off'),
 });
-const commandRow = (command, line = '') => ({
+const commandRow = (command, line = '', jarvis = false) => ({
   key: `cmd:${command.id}`,
   command: command.id,
   // The line named this command exactly (see mayRunOnEnter).
@@ -895,7 +921,7 @@ const commandRow = (command, line = '') => ({
   kind: command.step.kind === 'mic' ? 'mic' : 'plan',
   icon: command.icon,
   steps: [command.step],
-  label: t(command.label),
+  label: t(jarvis && command.jarvisLabel ? command.jarvisLabel : command.label),
   hint: t('Command'),
 });
 /**
@@ -915,9 +941,14 @@ const guideRow = (key, guide, label, icon = 'east', flags = {}) => ({
 /**
  * The Omnibar's reader for one set of layers: what a line asks for, the rows
  * it offers, and what may go to the place service.
- * @param {{layers?: Array<object>, isEntity?: (text: string) => boolean}} options
+ * `jarvis`: Jarvis is on, so the rows that name the assistant say Jarvis.
+ * @param {{layers?: Array<object>, isEntity?: (text: string) => boolean, jarvis?: boolean}} options
  */
-export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
+export function createOmnibar({
+  layers = [],
+  isEntity = () => false,
+  jarvis = false,
+} = {}) {
   const { matchLayers, matchLayersLoosely, all } = createLayerIndex(layers);
   const cache = new Map();
 
@@ -1059,7 +1090,7 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
       featureIds.includes(command.id),
     )
       .filter((command) => !rest || matchCommands(rest).includes(command))
-      .map((command) => commandRow(command, line));
+      .map((command) => commandRow(command, line, jarvis));
     const found = [...layerRows, ...features];
     if (found.length) return [...found, ask];
     // "Show Low, AZ" names no layer or feature: it may be a place, and so
@@ -1114,7 +1145,7 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
 
   /** The rows for a line that is neither private, coordinates nor a count. */
   function lineRows(text, line, { places = [], entities } = {}) {
-    const ask = askRow(text);
+    const ask = askRow(text, jarvis);
     const low = line.toLowerCase();
     // Real places for this text once the suggester answers; the line itself
     // only stands in while it has nothing.
@@ -1192,7 +1223,7 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
           // Doing it directly, when the line names the walk's own command
           // ("how do I turn on the HUD": HUD on).
           ...(command && featureGuideFor(command.id) === topic
-            ? [commandRow(command, line)]
+            ? [commandRow(command, line, jarvis)]
             : []),
         );
       // A feature's own walk wins over a layer the words only resemble
@@ -1232,7 +1263,7 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
             'east',
             { titled, loose: commandLoose },
           ),
-          commandRow(command, line),
+          commandRow(command, line, jarvis),
         );
       return [...guides, ask];
     }
@@ -1259,7 +1290,7 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
       // A bare ">" lists them all with none picked.
       return matchCommands(term)
         .slice(0, 8)
-        .map((command) => commandRow(command, line));
+        .map((command) => commandRow(command, line, jarvis));
     }
 
     // A command leads only when the line is its exact label; one the line
@@ -1270,9 +1301,9 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
     const leading = exact ? [exact] : [];
     const trailing = found.filter((command) => command !== exact).slice(0, 2);
     const withCommands = (rows) => [
-      ...leading.map((command) => commandRow(command, line)),
+      ...leading.map((command) => commandRow(command, line, jarvis)),
       ...rows.slice(0, 1),
-      ...trailing.map((command) => commandRow(command, line)),
+      ...trailing.map((command) => commandRow(command, line, jarvis)),
       ...rows.slice(1),
     ];
     const { parsed } = read(line);
@@ -1284,7 +1315,7 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
     if (question)
       return [
         ask,
-        ...found.map((command) => commandRow(command, line)),
+        ...found.map((command) => commandRow(command, line, jarvis)),
         ...matchLayers(line)
           .slice(0, 3)
           .map((layer) => layerRow(layer)),
@@ -1435,7 +1466,9 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
         key: 'sel:ask',
         kind: 'sel-ask',
         icon: null,
-        label: t('Ask GEV about {name}', { name }),
+        label: jarvis
+          ? t('Ask Jarvis about {name}', { name })
+          : t('Ask Mixantir about {name}', { name }),
         hint: t('Opens chat'),
       },
       {
@@ -1531,7 +1564,7 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
     if (target)
       return finish([
         coordinateRow(target, onlyPlace ? coordinates : line),
-        ...(mayBePrivate(text) ? [] : [askRow(text)]),
+        ...(mayBePrivate(text) ? [] : [askRow(text, jarvis)]),
       ]);
     // Coordinates named as a line's place ("flights near 30.27, -97.74") are
     // no secret either: the rest of the line is what the rules read.
@@ -1612,7 +1645,7 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
     if (line.includes('?')) return null;
     if (VILLAGES.test(line) || exactCommand(line) || coordinateTarget(line))
       return null;
-    if (switchRows(line, askRow(text))) return null;
+    if (switchRows(line, askRow(text, jarvis))) return null;
     const { parsed } = read(line);
     if (parsed.question || parsed.sentence) return null;
     // Coordinates are flown to as they are, never looked up as a name.
@@ -1659,12 +1692,111 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
     return { layer: layer.layer, minMagnitude };
   }
 
+  /**
+   * The rows for a line that is not the Omnibar's own (SPEC 27.5), from
+   * rows()'s answer for the same text: outsideLineRows, with Enter's
+   * default by that line's own rule (lineEnterDefault in omnibarEnter.js),
+   * which runs a row only where the line asks for it outright.
+   * @param {string} typed
+   * @param {{rows: Array<object>, defaultIndex: number}} built rows(typed).
+   * @param {{knownPlace?: (name: string) => boolean}} [known] Whether a
+   *   name is a place the app knows without asking a network.
+   * @returns {{rows: Array<object>, defaultIndex: number}}
+   */
+  function outsideRows(typed, built, { knownPlace } = {}) {
+    const text = String(typed || '').trim();
+    const line = readLine(text);
+    const defaultIndex = text
+      ? lineEnterDefault(
+          built.rows,
+          built.defaultIndex,
+          line,
+          read(line).parsed,
+          { knownPlace },
+        )
+      : -1;
+    return outsideLineRows({ rows: built.rows, defaultIndex });
+  }
+
+  /**
+   * What a row acts on, without its verb, for a sentence about it: the
+   * place's own name ("Paris"), the layer's ("Live Flights"), the
+   * command's label ("North up"), the thing's name, a walk's subject.
+   * @param {object} row
+   * @returns {string}
+   */
+  function subject(row) {
+    const clean = (text) =>
+      String(text ?? '')
+        .trim()
+        .replace(/[\s.!?,;:]+$/u, '');
+    switch (row?.kind) {
+      case 'place':
+        return clean(row.source ? row.place : titleCase(String(row.place)));
+      case 'count-show':
+        return clean(row.place);
+      case 'layer': {
+        const layer = all().find((found) => found.id === row.id);
+        return clean(layer?.shown ?? row.label);
+      }
+      case 'guide': {
+        const { settings, layer, feature } = row.guide || {};
+        if (settings || layer) return clean((settings || layer).shown);
+        return clean(GUIDE_LABELS[feature] ? t(GUIDE_LABELS[feature]) : '');
+      }
+      case 'open-draw':
+        return t('Draw');
+      case 'plan': {
+        // A look or a map source alone is its own name ("Noir", not
+        // "Style: Noir"): the label after its prefix, in every catalog a
+        // colon or a full-width colon.
+        const [step, ...more] = row.steps || [];
+        if (!more.length && (step?.kind === 'style' || step?.kind === 'stack'))
+          return clean(String(row.label).replace(/^[^:：]*[:：]\s*/u, ''));
+        return clean(row.label);
+      }
+      default:
+        return clean(row?.label);
+    }
+  }
+
   return {
     rows,
+    outsideRows,
+    subject,
     placeQuery,
     countRequest,
     matchLayers,
     /** The line as read: for tests and diagnostics. */
     read,
   };
+}
+
+/**
+ * Rows whose act is to send words to the model through the chat panel: the
+ * line's own question ("Ask Jarvis: …"), "What's here?" and "Ask Jarvis
+ * about …". A line that is not the Omnibar's own (SPEC 27.5) asks by itself
+ * and the chat panel does not open for it, so it is offered none of them.
+ */
+export const CHAT_ROW_KINDS = new Set(['ask', 'view-ask', 'sel-ask']);
+
+/** At most this many rows show under a line that is not the Omnibar's own. */
+export const OUTSIDE_ROW_LIMIT = 5;
+
+/**
+ * The rows for a line that is not the Omnibar's own (SPEC 27.5), from the
+ * same reader's `rows()` answer: the chat rows left out, at most
+ * OUTSIDE_ROW_LIMIT of the rest in the same order, and the same Enter
+ * default, which is none (-1) when it was a chat row: the line then asks.
+ * @param {{rows: Array<object>, defaultIndex: number}} built
+ * @returns {{rows: Array<object>, defaultIndex: number}}
+ */
+export function outsideLineRows(
+  { rows, defaultIndex },
+  { limit = OUTSIDE_ROW_LIMIT } = {},
+) {
+  const shown = rows
+    .filter((row) => !CHAT_ROW_KINDS.has(row.kind))
+    .slice(0, limit);
+  return { rows: shown, defaultIndex: shown.indexOf(rows[defaultIndex]) };
 }

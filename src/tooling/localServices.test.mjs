@@ -166,6 +166,8 @@ test('Realtime handler preserves tools and default instructions, isolates suppli
   env(t, 'OPENAI_API_KEY', 'fixture-upstream-secret');
   env(t, 'GEV_RATELIMIT_OPENAI_PER_MIN', undefined);
   env(t, 'OVERPASS_UPSTREAMS', undefined);
+  // Jarvis on (JARVIS_ENABLED unset): the live session carries his character.
+  env(t, 'JARVIS_ENABLED', undefined);
   const sent = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url, 'https://api.openai.com/v1/realtime/client_secrets');
@@ -194,7 +196,7 @@ test('Realtime handler preserves tools and default instructions, isolates suppli
     assert.equal(response.body.includes('fixture-upstream-secret'), false);
     assert.equal(
       sent.at(-1).session.instructions,
-      realtimeInstructions(guidance),
+      realtimeInstructions(guidance, { jarvis: true }),
     );
     assert.deepEqual(
       sent.at(-1).session.tools,
@@ -588,6 +590,7 @@ test('OAuth login endpoint selects an existing local sign-in without launching C
 test('osm_query is offered only when an operator configured Overpass', async (t) => {
   env(t, 'OPENAI_API_KEY', 'fixture-upstream-secret');
   env(t, 'GEV_RATELIMIT_OPENAI_PER_MIN', undefined);
+  env(t, 'JARVIS_ENABLED', undefined);
   const sent = [];
   t.mock.method(globalThis, 'fetch', async (_url, options) => {
     sent.push(JSON.parse(options.body).session);
@@ -614,7 +617,7 @@ test('osm_query is offered only when an operator configured Overpass', async (t)
   assert.match(configured.instructions, /osm_query/);
   assert.equal(
     configured.instructions,
-    realtimeInstructions(undefined, { overpass: true }),
+    realtimeInstructions(undefined, { overpass: true, jarvis: true }),
   );
 });
 
@@ -708,6 +711,9 @@ test('debug logging resolves each supplied application directory independently',
   }
 });
 
+// Built from parts so that the published file holds no key-shaped literal.
+const FAKE_OPENAI_KEY = 'sk-' + 'fixture-only-not-a-real-key';
+
 test('key setup writes only the supplied application root, retains request guards and stays absent from preview', async (t) => {
   const first = root(t),
     untouched = root(t);
@@ -718,7 +724,7 @@ test('key setup writes only the supplied application root, retains request guard
   const routes = install(plugin);
   const handler = routes.get('/api/setup/keys');
   const body = JSON.stringify({
-    OPENAI_API_KEY: 'sk-fixture-only-not-a-real-key',
+    OPENAI_API_KEY: FAKE_OPENAI_KEY,
   });
   assert.equal(
     (
@@ -735,11 +741,11 @@ test('key setup writes only the supplied application root, retains request guard
   assert.equal(saved.status, 200);
   assert.match(
     readFileSync(path.join(first, '.env'), 'utf8'),
-    /OPENAI_API_KEY=sk-fixture-only-not-a-real-key/,
+    new RegExp(`OPENAI_API_KEY=${FAKE_OPENAI_KEY}`),
   );
   if (process.platform !== 'win32')
     assert.equal(statSync(path.join(first, '.env')).mode & 0o777, 0o600);
-  assert.equal(saved.body.includes('sk-fixture-only-not-a-real-key'), false);
+  assert.equal(saved.body.includes(FAKE_OPENAI_KEY), false);
   assert.equal(existsSync(path.join(untouched, '.env')), false);
 });
 

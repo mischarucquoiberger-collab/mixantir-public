@@ -19,6 +19,9 @@ import { createControls } from './controls.js';
 import { createIngestion } from './ingestion.js';
 import { createState } from './state.js';
 import { createDrawSets } from './drawSets.js';
+import { createWall } from './wall.js';
+import { createLiveWall } from './liveWall.js';
+import { createWarmList } from './warmList.js';
 
 /** Construct one layer with its own scene state and supplied application services. */
 export function createCctvLayer({ services, source }) {
@@ -36,6 +39,8 @@ export function createCctvLayer({ services, source }) {
   parts.testing = createTesting(context);
   parts.projection = createProjection(context);
   parts.cards = createCards(context);
+  parts.wall = createWall(context);
+  parts.liveWall = createLiveWall(context);
   parts.model = createModel(context);
   parts.ground = createGround(context);
   parts.geometry = createGeometry(context);
@@ -51,6 +56,7 @@ export function createCctvLayer({ services, source }) {
   parts.health = createHealth(context);
   parts.controls = createControls(context);
   parts.ingestion = createIngestion(context);
+  parts.warm = createWarmList(context);
   return Object.assign(
     {},
     parts.controls.methods,
@@ -66,6 +72,16 @@ export function createCctvLayer({ services, source }) {
       createCctvProjectionOverlayEntry:
         parts.projection.createCctvProjectionOverlayEntry,
       getActiveVideoElement: parts.projection.getActiveVideoElement,
+      noteFrameSettled: parts.health.noteFrameSettled,
+      getActiveFeed: parts.presentation.activeFeed,
+      worldSample: parts.wall.worldSample,
+      openWallSession: parts.wall.openWallSession,
+      liveSample: parts.liveWall.liveSample,
+      openLiveWallSession: parts.liveWall.openLiveWallSession,
+      // SPEC 22.12: the live list asked before the first click.
+      startWarmList: parts.warm.start,
+      disposeWarmList: parts.warm.dispose,
+      warmListStats: parts.warm.stats,
       setCctvCardPresentationOptions:
         parts.cards.setCctvCardPresentationOptions,
       surfaceRegimeKey: parts.ground.surfaceRegimeKey,
@@ -120,6 +136,7 @@ export function createCctvLayer({ services, source }) {
       openingCameraId: parts.navigation.openingCameraId,
       reopenNearestCamera: parts.navigation.reopenNearestCamera,
       cctvCycleIndex: parts.navigation.cctvCycleIndex,
+      pickedItemId: parts.selection.pickedPartCameraId,
     },
   );
 }

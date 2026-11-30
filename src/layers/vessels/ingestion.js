@@ -203,7 +203,9 @@ export function createIngestion({
         feed.transportStatus =
           error?.code === 'key-required' ? 'missing-key' : null;
         markUnavailable(error?.message || msg('AIS live load failed'));
-        console.warn('[Data:ais-live-vessels]', feed.error, error);
+        // A missing key is guidance shown on the row, not a fault to log.
+        if (error?.code !== 'key-required')
+          console.warn('[Data:ais-live-vessels]', feed.error, error);
       }
       return false;
     } finally {

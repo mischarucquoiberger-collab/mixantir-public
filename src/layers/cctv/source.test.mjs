@@ -197,3 +197,46 @@ test('frame provenance admits the proxy kinds and leaves missing or unknown head
     assert.equal(frame.sourceKind, kind === 'other' ? null : kind);
   }
 });
+
+// Contract C3: the frame route says how old the picture itself is, where that
+// age comes from, the camera's rhythm and when the next picture is due.
+test("a frame answer carries the picture's own age and rhythm", async (t) => {
+  t.mock.method(Date, 'now', () => 1_000_000);
+  const answer = (headers) =>
+    createCctvSource({
+      fetchImpl: async () =>
+        new Response(new Uint8Array([1]), {
+          headers: { 'Content-Type': 'image/jpeg', ...headers },
+        }),
+    }).getFrame(camera);
+  const told = await answer({
+    'X-CCTV-Source': 'upstream-image',
+    'X-CCTV-Frame-Age-Ms': '4000',
+    'X-CCTV-Picture-Age-Ms': '326000',
+    'X-CCTV-Picture-Age-Source': 'last-modified',
+    'X-CCTV-Period-Ms': '300000',
+    'X-CCTV-Next-Due-Ms': '0',
+  });
+  assert.equal(told.pictureAgeMs, 326_000);
+  assert.equal(told.pictureAt, 1_000_000 - 326_000);
+  assert.equal(told.pictureAgeSource, 'last-modified');
+  assert.equal(told.periodMs, 300_000);
+  assert.equal(told.nextDueMs, 0);
+  // An older server: nothing is known, nothing is made up.
+  const old = await answer({ 'X-CCTV-Frame-Age-Ms': '4000' });
+  assert.equal(old.pictureAgeMs, null);
+  assert.equal(old.pictureAt, null);
+  assert.equal(old.pictureAgeSource, '');
+  assert.equal(old.periodMs, null);
+  assert.equal(old.nextDueMs, null);
+  const odd = await answer({
+    'X-CCTV-Picture-Age-Ms': '-1',
+    'X-CCTV-Picture-Age-Source': 'guess',
+    'X-CCTV-Period-Ms': 'soon',
+    'X-CCTV-Next-Due-Ms': '1.5e3x',
+  });
+  assert.equal(odd.pictureAt, null);
+  assert.equal(odd.pictureAgeSource, '');
+  assert.equal(odd.periodMs, null);
+  assert.equal(odd.nextDueMs, null);
+});

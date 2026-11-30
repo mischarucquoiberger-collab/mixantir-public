@@ -55,7 +55,7 @@ export const FEED_STATE_SEVERITY = Object.freeze({
   off: 7,
 });
 
-export { layerFeedState } from './feedState.js';
+export { layerFeedState, layerAwaitsKey } from './feedState.js';
 
 function snapshotError(stats) {
   const err = stats?.error || stats?.lastError || stats?.managerRefreshError;

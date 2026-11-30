@@ -11,6 +11,12 @@ import { PointerReticle } from './pointerReticle.js';
 import { VOICE_PROVIDERS } from './providerCapabilities.js';
 import { t, translateKnown } from '../i18n/index.js';
 
+/**
+ * Told on the window just before the microphone's live conversation starts:
+ * Jarvis stops reading a typed answer (src/jarvis/speaker.js).
+ */
+export const VOICE_START_EVENT = 'mixantir:voice-start';
+
 function createDefaultReticle(pointer) {
   const element = pointer?.element;
   if (!element?.ownerDocument) return null;
@@ -115,8 +121,13 @@ export function createVoiceCommands({
       status: event.state,
       ...(event.state === 'error' && { errorDismissed: false }),
     });
+    // A missing key is a setup note, not a fault: the label reads OFF and
+    // the detail KEY REQUIRED, while the machine state stays 'error'.
+    const keyNote = event.state === 'error' && event.missingKey === true;
     // States are machine values; only the label is translated.
-    ui.update('status', { text: () => voiceStatusLabel(event.state) });
+    ui.update('status', {
+      text: () => voiceStatusLabel(keyNote ? 'idle' : event.state),
+    });
     // The portable session reports 'Voice off' in English: show the idle
     // label instead. Other details are provider messages; one that keeps its
     // English catalog text is worded again in the current language.
@@ -131,7 +142,10 @@ export function createVoiceCommands({
             : translateKnown(event.sourceDetail)
           : event.detail;
     ui.update('detail', {
-      text: () => detail() || (idle ? t('Voice off') : t('Voice active')),
+      text: () =>
+        keyNote
+          ? t('KEY REQUIRED')
+          : detail() || (idle ? t('Voice off') : t('Voice active')),
     });
     // A typed chat session is not the microphone.
     ui.update('button', {
@@ -143,7 +157,8 @@ export function createVoiceCommands({
           ? detail() || t('Voice could not be started.')
           : '',
       // "Check microphone permission" is wrong advice for a missing key.
-      hint: () => !(event.state === 'error' && event.missingKey === true),
+      hint: () => !keyNote,
+      missingKey: keyNote,
     });
   });
   // Captions, plan and result card nested in the control; it only reads
@@ -285,6 +300,11 @@ export function createVoiceCommands({
   const startVoice = () => {
     if (panelMount?.panel.snapshot().previewEnabled)
       panelMount.panel.select('preview');
+    try {
+      globalThis.dispatchEvent?.(new CustomEvent(VOICE_START_EVENT));
+    } catch {
+      // A listener's fault never reaches the microphone.
+    }
     void session.start({ pushToTalk: false });
   };
   const buttonHandler = () => {

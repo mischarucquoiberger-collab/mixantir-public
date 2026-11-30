@@ -450,3 +450,79 @@ test('one 64-point chunk is accepted; larger batches fail before cache or upstre
   assert.equal(response.body.results.length, 64);
   assert.equal(asked.length, 64);
 });
+
+test('answers served wholly from the cache do not spend a client quota', async (t) => {
+  const asked = stubTerrainUpstream(t);
+  const route = install(
+    terrainHeightsProxy({ cachePath: await isolatedCachePath(t) }),
+  ).get('/api/terrain/heights');
+  const remoteAddress = '198.51.100.21';
+
+  const first = await request(route, {
+    url: '/?points=-97.74000,30.26000',
+    remoteAddress,
+  });
+  assert.equal(first.statusCode, 200);
+  for (let i = 0; i < 200; i += 1) {
+    const again = await request(route, {
+      url: '/?points=-97.74000,30.26000',
+      remoteAddress,
+    });
+    assert.equal(again.statusCode, 200, `cached answer ${i + 1}`);
+  }
+  assert.equal(asked.length, 1, 'the upstream was asked exactly once');
+
+  const fresh = await request(route, {
+    url: '/?points=-97.75000,30.26000',
+    remoteAddress,
+  });
+  assert.equal(fresh.statusCode, 200, 'the quota is still whole');
+});
+
+test('a refused client is still answered from the cache', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'terrain-refused-cache-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cachePath = path.join(root, 'cache.json');
+  const day = 24 * 3600_000;
+  const stale = '-97.70000,30.26000';
+  await writeFile(
+    cachePath,
+    JSON.stringify({
+      version: 2,
+      points: {
+        [stale]: { at: Date.now() - 31 * day, result: { ellipsoid: 150 } },
+      },
+    }),
+  );
+  const asked = stubTerrainUpstream(t);
+  const route = install(terrainHeightsProxy({ cachePath })).get(
+    '/api/terrain/heights',
+  );
+  const remoteAddress = '198.51.100.22';
+
+  for (let i = 1; i <= 90; i += 1) {
+    const answer = await request(route, {
+      url: `/?points=${(-98 - i / 1000).toFixed(5)},30.26000`,
+      remoteAddress,
+    });
+    assert.equal(answer.statusCode, 200, `uncached point ${i}`);
+  }
+
+  const cached = await request(route, {
+    url: `/?points=${stale}`,
+    remoteAddress,
+  });
+  assert.equal(cached.statusCode, 200);
+  assert.equal(cached.body.results[0].ellipsoid, 150);
+  assert.equal(asked.length, 90, 'the refused refresh never went upstream');
+
+  const mixed = await request(route, {
+    url: `/?points=${stale};-99.50000,30.26000`,
+    remoteAddress,
+  });
+  assert.equal(mixed.statusCode, 429);
+  assert.equal(mixed.headers['retry-after'], '10');
+  assert.equal(mixed.body.error, 'Rate limit exceeded');
+  assert.deepEqual(mixed.body.partial, [{ ellipsoid: 150 }, null]);
+  assert.equal(asked.length, 90);
+});

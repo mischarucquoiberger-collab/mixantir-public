@@ -1265,6 +1265,9 @@ export function createTracking({
    */
 
   function _onKeyDown(e) {
+    // An Escape something else already took (Jarvis stopping an answer or
+    // closing his talk) is not also the end of tracking.
+    if (e.defaultPrevented) return;
     if (e.key === 'Escape' && flightState._trackedIcao) {
       _cancelPendingTrackingRestore();
       _clearTracking(false, { origin: 'user' });

@@ -124,7 +124,7 @@ try {
   assert.ok(Math.abs(after.lon - before.lon) < 0.01);
   assert.ok(Math.abs(after.alt - before.alt) < 100);
   await page.waitForFunction(() => document.activeElement.id === 'hStories');
-  console.log('Open in GEV selects the scene without moving its camera');
+  console.log('Open in Mixantir selects the scene without moving its camera');
   await page.click('#scene-thumb-btn');
   await page.waitForFunction(() =>
     document
@@ -140,7 +140,7 @@ try {
   await page.waitForFunction(() =>
     document.activeElement.matches('#scrStory .s-back'),
   );
-  console.log('The phone layout uses the same breakpoint as GEV');
+  console.log('The phone layout uses the same breakpoint as Mixantir');
 } finally {
   await browser.close();
 }

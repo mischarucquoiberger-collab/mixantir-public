@@ -889,6 +889,9 @@ test('a missing-key error hides the microphone hint; other errors keep it', asyn
     'Add a Gemini API key in Provider Settings',
   );
   assert.equal(ui.state.error.hint, false);
+  assert.equal(ui.state.error.missingKey, true);
+  assert.equal(ui.state.status.text, 'OFF');
+  assert.equal(ui.state.detail.text, 'KEY REQUIRED');
   instance.hooks.emit({
     type: 'state',
     state: 'error',
@@ -896,6 +899,9 @@ test('a missing-key error hides the microphone hint; other errors keep it', asyn
   });
   assert.equal(ui.state.error.text, 'Socket closed');
   assert.equal(ui.state.error.hint, true);
+  assert.equal(ui.state.error.missingKey, false);
+  assert.equal(ui.state.status.text, 'ERROR');
+  assert.equal(ui.state.detail.text, 'Socket closed');
 });
 
 test('a provider message is worded again after a language change', async (t2) => {

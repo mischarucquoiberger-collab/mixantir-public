@@ -7,10 +7,12 @@ import {
   CALTRANS_CCTV_URL,
   DEFAULT_CALTRANS_DISTRICTS,
   DEFAULT_CALTRANS_MAX_SOURCES,
+  CALTRANS_VIDEO_ORIGIN,
   CALTRANS_ANCHORS,
   TFL_JAMCAM_URL,
   TFL_IMAGE_ORIGIN,
   DEFAULT_TFL_MAX_SOURCES,
+  DEFAULT_TFL_KEYED_MAX_SOURCES,
   LONDON_CENTER,
   ONTARIO_511_CAMERAS_URL,
   ONTARIO_511_IMAGE_ORIGIN,
@@ -140,6 +142,8 @@ import {
   ICELAND_GROUND_ELEVATION_M,
   DEFAULT_ICELAND_MAX_SOURCES,
   ICELAND_ANCHORS,
+  CCTV_BUDGET_WAIT_MS,
+  CCTV_RATE_BUDGETS,
 } from './constants.js';
 import {
   toFiniteNumber,
@@ -177,6 +181,26 @@ import {
   readResponseJsonCapped,
   readResponseTextCapped,
 } from '../common/http.js';
+import { packFailure } from './packStatus.js';
+
+/** A thrown list-download error as a failure reason word (never its message). */
+function listErrorReason(error) {
+  if (error?.name === 'TimeoutError' || error?.name === 'AbortError')
+    return 'timeout';
+  if (error instanceof SyntaxError) return 'bad-payload';
+  return 'network';
+}
+
+/** Set a non-enumerable property on a result array, like prioritizeSources. */
+function setHiddenProperty(rows, name, value) {
+  Object.defineProperty(rows, name, {
+    value,
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
+}
+
 /**
  * Fetch and parse Austin traffic camera records from the city Open Data portal.
  *
@@ -281,6 +305,45 @@ export async function loadAustinSourcesFromOpenData() {
 }
 
 /**
+ * The live HLS playlist a Caltrans feed row publishes, or '' when it has none
+ * the relay may play. Pinned to Caltrans's own video host and to the one
+ * shape the feed uses, `/D<district>/<name>.stream/playlist.m3u8` with the
+ * district of the feed it came from: https only, no other host or port, no
+ * credentials, query, fragment, percent-encoding or dot segments. The raw
+ * text is checked as well as the parsed URL, so a path the URL parser would
+ * resolve (`/D4/x/../../`) cannot turn into an accepted one.
+ *
+ * @param {unknown} value - `cctv.imageData.streamingVideoURL` from the feed.
+ * @param {number} district - The district whose feed the row came from.
+ * @returns {string} The normalized playlist URL, or ''.
+ */
+export function caltransStreamUrl(value, district) {
+  if (typeof value !== 'string' || value.length > 300) return '';
+  const shape =
+    /^https:\/\/wzmedia\.dot\.ca\.gov(?::443)?\/D(\d{1,2})\/([A-Za-z0-9][A-Za-z0-9_.-]{0,119})\.stream\/playlist\.m3u8$/.exec(
+      value,
+    );
+  if (!shape || Number(shape[1]) !== district || shape[2].includes('..'))
+    return '';
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return '';
+  }
+  if (
+    url.origin !== CALTRANS_VIDEO_ORIGIN ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    url.pathname !== `/D${shape[1]}/${shape[2]}.stream/playlist.m3u8`
+  )
+    return '';
+  return url.href;
+}
+
+/**
  * Fetch Caltrans CCTV cameras for the configured districts (CCTV_CALTRANS_DISTRICTS,
  * comma-separated 1..12; empty string disables the pack). One official JSON feed per
  * district, identical schema statewide; keyless. Only inService cameras with finite
@@ -288,6 +351,9 @@ export async function loadAustinSourcesFromOpenData() {
  * is defense-in-depth: the proxy only ever fetches catalog URLs, and this pins the
  * catalog to the official host). Districts fetch in parallel and fail independently
  * (Promise.allSettled) — one district outage never darkens the others.
+ * A camera whose row lists a live stream on Caltrans's video host
+ * (caltransStreamUrl) plays it as HLS through the relay, with the still kept
+ * as its poster and fallback; CCTV_CALTRANS_VIDEO=0 keeps stills only.
  *
  * @returns {Promise<Array<object>>} Normalized camera source objects.
  */
@@ -299,6 +365,7 @@ export async function loadCaltransSourcesFromOpenData() {
     .map((token) => Number(token.trim()))
     .filter((n) => Number.isInteger(n) && n >= 1 && n <= 12);
   if (!districts.length) return [];
+  const video = String(process.env.CCTV_CALTRANS_VIDEO || '1').trim() !== '0';
 
   const settled = await Promise.allSettled(
     districts.map(async (district) => {
@@ -337,6 +404,9 @@ export async function loadCaltransSourcesFromOpenData() {
         'https://cwwp2.dot.ca.gov/',
       );
       if (!imageUrl) continue;
+      const streamUrl = video
+        ? caltransStreamUrl(cctv.imageData?.streamingVideoURL, district)
+        : '';
 
       const locationName = String(loc.locationName || '').trim();
       // Leading token of locationName is the stable camera code ("TV102 -- I-580 : …").
@@ -382,8 +452,8 @@ export async function loadCaltransSourcesFromOpenData() {
             ? Math.max(-100, Math.min(4000, ft * 0.3048))
             : 150;
         })(),
-        feedType: 'image',
-        url: imageUrl,
+        feedType: streamUrl ? 'hls' : 'image',
+        url: streamUrl || imageUrl,
         snapshotUrl: imageUrl,
         sourceKind: 'caltrans-open-data',
         license: 'Public Caltrans highway camera frame',
@@ -411,12 +481,39 @@ export async function loadCaltransSourcesFromOpenData() {
  * limits anyway. Only `available === "true"` cameras with finite coords and an
  * image URL on the official bucket are kept. Attribution: "Powered by TfL Open
  * Data" (registered in src/data/dataCredits.js).
+ * With TFL_APP_KEY every available JamCam is offered (up to
+ * CCTV_TFL_KEYED_MAX_SOURCES); the rows beyond the keyless cap are marked as
+ * reserved catalog slots, so the first rows are exactly the keyless list.
  *
- * @returns {Promise<Array<object>>} Normalized camera source objects.
+ * @param {{budgets?:object}} [options] The catalog's loader options; with
+ *   `budgets`, one `tfl` (keyed) or `tfl-anonymous` slot is taken first.
+ * @param {object} [env] Environment to read the key and the caps from.
+ * @returns {Promise<Array<object>>} Normalized camera source objects, or
+ *   `packFailure(reason)` when the list could not be loaded.
  */
-export async function loadTflSourcesFromOpenData() {
+export async function loadTflSourcesFromOpenData(
+  options = {},
+  env = process.env,
+) {
   try {
-    const appKey = String(process.env.TFL_APP_KEY || '').trim();
+    const appKey = String(env?.TFL_APP_KEY || '').trim();
+    const budgets = options?.budgets;
+    if (budgets) {
+      let grant = null;
+      try {
+        grant = await budgets.acquire(appKey ? 'tfl' : 'tfl-anonymous', {
+          maxWaitMs: CCTV_BUDGET_WAIT_MS,
+        });
+      } catch {
+        // A budget that throws counts as a refusal: no request is made.
+      }
+      if (!grant?.ok) {
+        console.log('[CCTV] TfL JamCam list deferred: request budget in use');
+        return packFailure('rate-limited', {
+          retryAfterMs: grant?.retryAfterMs,
+        });
+      }
+    }
     const url = appKey
       ? `${TFL_JAMCAM_URL}?app_key=${encodeURIComponent(appKey)}`
       : TFL_JAMCAM_URL;
@@ -426,10 +523,10 @@ export async function loadTflSourcesFromOpenData() {
     });
     if (!resp.ok) {
       console.warn('[CCTV] TfL JamCam download failed:', resp.status);
-      return [];
+      return packFailure(`http-${resp.status}`);
     }
     const places = await resp.json();
-    if (!Array.isArray(places)) return [];
+    if (!Array.isArray(places)) return packFailure('bad-payload');
 
     const cameras = [];
     for (const place of places) {
@@ -474,20 +571,37 @@ export async function loadTflSourcesFromOpenData() {
       });
     }
 
-    const maxRaw = Number(
-      process.env.CCTV_TFL_MAX_SOURCES || DEFAULT_TFL_MAX_SOURCES,
-    );
+    const maxRaw = Number(env?.CCTV_TFL_MAX_SOURCES || DEFAULT_TFL_MAX_SOURCES);
     const maxCount = Number.isFinite(maxRaw)
       ? Math.max(8, Math.min(600, Math.floor(maxRaw)))
       : DEFAULT_TFL_MAX_SOURCES;
-    const prioritized = prioritizeSources(cameras, maxCount, [LONDON_CENTER]);
+    let prioritized;
+    if (appKey) {
+      const keyedRaw = Number(
+        env?.CCTV_TFL_KEYED_MAX_SOURCES || DEFAULT_TFL_KEYED_MAX_SOURCES,
+      );
+      const keyedMax = Number.isFinite(keyedRaw)
+        ? Math.max(8, Math.min(2000, Math.floor(keyedRaw)))
+        : DEFAULT_TFL_KEYED_MAX_SOURCES;
+      prioritized = prioritizeSources(cameras, Math.max(maxCount, keyedMax), [
+        LONDON_CENTER,
+      ]);
+      setHiddenProperty(
+        prioritized,
+        'reservedCount',
+        Math.max(0, prioritized.length - maxCount),
+      );
+      setHiddenProperty(prioritized, 'via', 'keyed');
+    } else {
+      prioritized = prioritizeSources(cameras, maxCount, [LONDON_CENTER]);
+    }
     console.log(
       `[CCTV] Loaded TfL JamCam sources: ${cameras.length} available (using nearest ${prioritized.length})`,
     );
     return prioritized;
   } catch (error) {
     console.warn('[CCTV] TfL JamCam download error:', error?.message || error);
-    return [];
+    return packFailure(listErrorReason(error));
   }
 }
 
@@ -570,23 +684,44 @@ export function _resetOntarioKeyWarningForTest() {
  * rows with finite Ontario coords and at least one enabled official still
  * view are kept.
  *
- * @param {object} [_options] The catalog's loader options (unused).
+ * @param {{budgets?:object}} [options] The catalog's loader options; with
+ *   `budgets`, one `ontario-511` slot is taken before the request (the API
+ *   allows 10 calls per 60 s).
  * @param {object} [env] Environment to read the key and the source cap from.
- * @returns {Promise<Array<object>>} Normalized camera source objects.
+ * @returns {Promise<Array<object>>} Normalized camera source objects; `[]`
+ *   without a key; `packFailure(reason)` when the list could not be loaded.
  */
 export async function loadOntarioSourcesFromOpenData(
-  _options = {},
+  options = {},
   env = process.env,
 ) {
   const key = String(env.ONTARIO_511_API_KEY ?? '').trim();
   if (!key) {
     if (!ontarioKeyMissingLogged) {
       ontarioKeyMissingLogged = true;
-      console.warn(
-        '[CCTV] Ontario 511 cameras skipped: the 511on.ca API needs a free developer key (set ONTARIO_511_API_KEY)',
+      console.log(
+        '[CCTV] Ontario 511 cameras off: ONTARIO_511_API_KEY not set',
       );
     }
     return [];
+  }
+  const budgets = options?.budgets;
+  if (budgets) {
+    let grant = null;
+    try {
+      grant = await budgets.acquire('ontario-511', {
+        maxWaitMs: CCTV_BUDGET_WAIT_MS,
+      });
+    } catch {
+      // A budget that throws counts as a refusal: no request is made.
+    }
+    if (!grant?.ok) {
+      const { limit, windowMs } = CCTV_RATE_BUDGETS['ontario-511'];
+      console.log(
+        `[CCTV] Ontario 511 camera list deferred: request budget in use (${limit} per ${windowMs / 1000} s)`,
+      );
+      return packFailure('rate-limited', { retryAfterMs: grant?.retryAfterMs });
+    }
   }
   try {
     const url = new URL(ONTARIO_511_CAMERAS_URL);
@@ -604,10 +739,10 @@ export async function loadOntarioSourcesFromOpenData(
       console.warn(
         `[CCTV] Ontario 511 camera download failed: ${resp.status}${keyHint}`,
       );
-      return [];
+      return packFailure(`http-${resp.status}`);
     }
     const rows = await resp.json();
-    if (!Array.isArray(rows)) return [];
+    if (!Array.isArray(rows)) return packFailure('bad-payload');
 
     const cameras = [];
     for (const row of rows) {
@@ -681,7 +816,7 @@ export async function loadOntarioSourcesFromOpenData(
       '[CCTV] Ontario 511 camera download error:',
       error?.message || error,
     );
-    return [];
+    return packFailure(listErrorReason(error));
   }
 }
 
@@ -2696,7 +2831,7 @@ export async function loadKingCountySourcesFromOpenData() {
  * single cardinals (N/E/S/W), `B` (both directions — most rows), `O`, and
  * null; the diagonals are mapped in case they appear. `B`, `O`, null, and any
  * other code carry no single facing and fall through to the id hash. */
-const WSDOT_COMPASS_HEADINGS = Object.freeze({
+export const WSDOT_COMPASS_HEADINGS = Object.freeze({
   N: 0,
   NE: 45,
   E: 90,
@@ -2722,7 +2857,7 @@ export function webMercatorToWgs84(x, y) {
 }
 
 /** Rough Washington State bounding box (with the Columbia River border cams). */
-function isLikelyWashingtonCoordinate(lat, lon) {
+export function isLikelyWashingtonCoordinate(lat, lon) {
   return (
     Number.isFinite(lat) &&
     Number.isFinite(lon) &&

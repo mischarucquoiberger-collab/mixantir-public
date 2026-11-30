@@ -61,6 +61,27 @@ export const APPLICATION_LAYER_METADATA = Object.freeze([
   ...LOCAL_ONLY_LAYER_METADATA,
 ]);
 
+/**
+ * SPEC 22.12: the page's camera layer asks its live list once in the
+ * background after the app is shown (only with LIVE ONLY on and Cameras
+ * off), so CCTV ON finds it ready. Pages only: never in Node or a worker.
+ * It ends by itself, with the layer's destroy, or when `signal` aborts.
+ */
+function warmCctvList(cctv, signal) {
+  if (typeof document === 'undefined' || globalThis.process?.versions?.node)
+    return cctv;
+  try {
+    if (cctv.startWarmList?.())
+      signal?.addEventListener?.('abort', () => cctv.disposeWarmList?.(), {
+        once: true,
+      });
+  } catch (error) {
+    // A warm ask is a nicety: it never stops the app from starting.
+    console.warn('[CCTV] live list warm-up not started:', error);
+  }
+  return cctv;
+}
+
 /** Construct the current catalog without choosing any source provider.
  * Scene engines remain page-owned; layers and classification have this app's lifetime.
  * The manager owns layer destruction, while abort releases classification even if startup fails.
@@ -175,7 +196,10 @@ export function createApplicationCatalog({
         satellites,
         createApplicationLaunches({ source: sources.launches, satellites }),
         createApplicationTraffic({ source: sources.traffic, surface }),
-        createApplicationCctv({ surface, source: sources.cctv }),
+        warmCctvList(
+          createApplicationCctv({ surface, source: sources.cctv }),
+          signal,
+        ),
         createApplicationRadio({ surface, source: sources.radio }),
         createApplicationTransit({
           surface,

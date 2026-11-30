@@ -1,0 +1,118 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f4f4f6;
+  --fg: #1c1c22;
+  --muted: #5a5d68;
+  --field: #ffffff;
+  --border: #c9cad2;
+  --accent: #0a6cdf;
+  --error: #c4271b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1e1f26;
+    --fg: #ecedf2;
+    --muted: #a2a6b2;
+    --field: #121318;
+    --border: #3a3c49;
+    --accent: #3d95ff;
+    --error: #ff7a6e;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    13px/1.4 -apple-system,
+    BlinkMacSystemFont,
+    'Helvetica Neue',
+    sans-serif;
+  overflow: hidden;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  padding: 14px 18px 12px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+h1:empty {
+  display: none;
+}
+
+p {
+  margin: 0;
+}
+
+.message {
+  max-height: 38px;
+  overflow: auto;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+input {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--field);
+  color: var(--fg);
+  font: inherit;
+}
+
+input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.error {
+  color: var(--error);
+  font-size: 12px;
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+}
+
+button {
+  min-width: 76px;
+  padding: 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--field);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}

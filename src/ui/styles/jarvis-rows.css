@@ -1,0 +1,231 @@
+/* The bar's rows under a line that is not its own (SPEC 27.5): Omnibar.vue
+   renders its list inside the host's rows element, which carries
+   [data-jarvis-rows] and sits inside Jarvis's talk, so these rules use his
+   tokens (with fall-backs) and his typography. The lead's decision: the
+   rows are centred lines in his manner, under his centred line: each row
+   one centred line (its label in his roman serif at --text-user in ash, the
+   kind word after it at --text-tiny in ash at 70 percent), the chosen row's
+   label in paper with a hairline under the label only; the chip strip a
+   centred tiny title over centred text buttons that wrap as centred lines;
+   the feedback a centred small ash line. No boxes, no icons, no amber.
+   Every rule is under [data-jarvis-rows]; the base
+   `.jarvis-rows.omnibar-results` outweighs the component's scoped rules,
+   which still reach the moved elements. jarvis.css places the block one
+   --talk-gap over the line without moving the exchange. */
+
+/* The rows' block itself is never wider than the column's measure, centred
+   in the place jarvis.css gives it, so with both side panels open it stays
+   in the free band (mount.js sets --measure from the panels). */
+#jarvis-talk .jarvis-talk__rows[data-jarvis-rows] {
+  max-width: var(--measure, 60ch);
+  margin-inline: auto;
+}
+
+[data-jarvis-rows] .jarvis-rows.omnibar-results {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--measure, 60ch);
+  max-height: none;
+  margin-inline: auto;
+  padding: 0;
+  overflow: visible;
+  color: var(--ash, #8c9199);
+  font-family: var(--serif, 'Iowan Old Style', 'Times New Roman', serif);
+  font-size: var(--text-user, 1rem);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-align: center;
+  text-transform: none;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+[data-jarvis-rows] .jarvis-rows.omnibar-results ul {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The feedback and the notes: a centred small ash line. */
+[data-jarvis-rows] .jarvis-rows.omnibar-results p {
+  margin: 0;
+  padding: 0.25rem 0 0;
+  color: var(--ash, #8c9199);
+  font: inherit;
+  font-size: var(--text-small, 0.875rem);
+  line-height: 1.5;
+  text-align: center;
+  background: none;
+  border: 0;
+}
+
+/* ── A row: one centred line, its label then its kind word. ── */
+[data-jarvis-rows] .jarvis-rows.omnibar-results .omnibar-item {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.125rem 0;
+  color: var(--ash, #8c9199);
+  font: inherit;
+  text-align: center;
+  text-shadow: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+[data-jarvis-rows] .jarvis-rows.omnibar-results .omnibar-item-icon {
+  display: none;
+}
+
+[data-jarvis-rows] .jarvis-rows.omnibar-results .omnibar-item-label {
+  display: inline;
+  font: inherit;
+  font-size: var(--text-user, 1rem);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+  transition: text-decoration-color 160ms ease;
+  unicode-bidi: plaintext;
+}
+
+[data-jarvis-rows] .jarvis-rows.omnibar-results .omnibar-item small {
+  display: inline;
+  margin-inline-start: 0.625rem;
+  color: var(--ash, #8c9199);
+  font: inherit;
+  font-size: var(--text-tiny, 0.75rem);
+  letter-spacing: normal;
+  text-transform: none;
+  opacity: 0.7;
+  unicode-bidi: plaintext;
+}
+[data-jarvis-rows] .jarvis-rows.omnibar-results .omnibar-item small:empty {
+  display: none;
+}
+
+/* The chosen row: its label in paper, a hairline under the label only. */
+[data-jarvis-rows]
+  .jarvis-rows.omnibar-results
+  .omnibar-item[aria-selected='true'] {
+  color: var(--paper, #eef0f3);
+  background: none;
+}
+[data-jarvis-rows]
+  .jarvis-rows.omnibar-results
+  .omnibar-item[aria-selected='true']
+  .omnibar-item-label {
+  text-decoration-color: var(--line, rgba(238, 240, 243, 0.28));
+}
+
+[data-jarvis-rows]
+  .jarvis-rows.omnibar-results
+  .omnibar-item:hover:not([aria-selected='true']) {
+  color: var(--paper, #eef0f3);
+  background: none;
+}
+
+/* ── The strip: a centred tiny title over centred text buttons. ── */
+[data-jarvis-rows] .jarvis-rows.omnibar-results .omnibar-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  width: 100%;
+  margin: 0 0 0.25rem;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+[data-jarvis-rows] .jarvis-rows.omnibar-results .omnibar-strip__title {
+  color: var(--ash, #8c9199);
+  font: inherit;
+  font-size: var(--text-tiny, 0.75rem);
+  letter-spacing: normal;
+  text-align: center;
+  text-transform: none;
+}
+
+[data-jarvis-rows] .jarvis-rows.omnibar-results .omnibar-strip__chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 1.5rem;
+  max-width: 100%;
+  overflow: visible;
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
+/* His .text-button: ash, paper when chosen or under the pointer. */
+[data-jarvis-rows] .jarvis-rows.omnibar-results .omnibar-strip__chip {
+  display: inline;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 0.25rem 0;
+  color: var(--ash, #8c9199);
+  font: inherit;
+  font-size: var(--text-small, 0.875rem);
+  line-height: 1.2;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+[data-jarvis-rows]
+  .jarvis-rows.omnibar-results
+  .omnibar-strip__chip
+  :is(.material-symbols-outlined, .ui-icon, svg) {
+  display: none;
+}
+
+[data-jarvis-rows] .jarvis-rows.omnibar-results .omnibar-strip__chip:hover,
+[data-jarvis-rows] .jarvis-rows.omnibar-results .omnibar-strip__chip.active,
+[data-jarvis-rows] .jarvis-rows.omnibar-results .omnibar-strip__chip.focused {
+  color: var(--paper, #eef0f3);
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+[data-jarvis-rows]
+  .jarvis-rows.omnibar-results
+  .omnibar-strip__chip:focus-visible {
+  outline: 1px solid var(--paper, #eef0f3) !important;
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-jarvis-rows]
+    .jarvis-rows.omnibar-results
+    :is(.omnibar-item, .omnibar-item-label, .omnibar-strip__chip) {
+    transition: none;
+  }
+}

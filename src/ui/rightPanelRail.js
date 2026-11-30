@@ -114,7 +114,8 @@ export function layoutRightPanelRail({
   // Phones present the rail as tab sheets (mobileShell.js), which choose what
   // shows; hiding collapsed siblings would empty a sheet and its a11y tree.
   const exclusive = !isMobile;
-  stack.classList.toggle('layout-exclusive', exclusive);
+  if (stack.classList.contains('layout-exclusive') !== exclusive)
+    stack.classList.toggle('layout-exclusive', exclusive);
   for (const panel of panels) {
     if (exclusive && panel.classList.contains('collapsed'))
       panel.setAttribute('aria-hidden', 'true');
@@ -122,12 +123,16 @@ export function layoutRightPanelRail({
   }
 
   if (isMobile) {
-    stack.classList.remove('layout-focus');
+    // Only what changes is written (see leftPanelRail.js): a rewrite of the
+    // same class would lay the stack out again every frame.
+    if (stack.classList.contains('layout-focus'))
+      stack.classList.remove('layout-focus');
     stack.style.removeProperty('--right-stack-safe-top');
     stack.style.removeProperty('--right-stack-max-height');
     for (const panel of panels)
       panel.style.removeProperty('--right-panel-allocated-height');
-    stack.dataset.layoutMode = 'mobile';
+    if (stack.dataset.layoutMode !== 'mobile')
+      stack.dataset.layoutMode = 'mobile';
     return;
   }
 

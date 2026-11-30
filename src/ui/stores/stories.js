@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { markRaw } from 'vue';
+import { storiesEnabled } from '../../stories/enabled.js';
 
 /**
  * What the Stories view shows. The controller (src/stories/controller.js)
@@ -46,8 +47,9 @@ export const useStoriesStore = defineStore('stories', {
     hintSeen: false,
     sheetHintSeen: false,
     controller: null,
-    /** False where Stories is not offered (GEV embedded inline in a host page). */
-    available: true,
+    /** False where Stories is not offered (GEV embedded inline in a host
+     * page, or Stories switched off in src/stories/enabled.js). */
+    available: storiesEnabled(),
     /** Every story Explore lists, as the controller publishes them. */
     stories: [],
   }),

@@ -72,23 +72,17 @@ const MUTATIONS = [
     to: '    : true;',
   },
   {
-    defect: 'the session flag is never read, so it re-nags on every reload',
+    defect: 'the card opens by itself again on a fresh start',
     file: 'module',
-    from: "  if (\n    readStored('session', sessionStorageRef, FIRST_RUN_SESSION_KEY) ===\n    'dismissed'\n  )\n    return false;",
-    to: '  // session check removed',
-  },
-  {
-    defect: 'the durable flag is never read, so the checkbox does nothing',
-    file: 'module',
-    from: "  if (readStored('local', storage, FIRST_RUN_STORAGE_KEY) === 'suppressed')\n    return false;",
-    to: '  // durable check removed',
+    from: "  return params.get('welcome') === '1';",
+    to: '  return true;',
   },
   {
     defect:
       '?welcome=1 no longer outranks suppression, so demos cannot replay it',
     file: 'module',
-    from: "if (params.get('welcome') === '1') return true;",
-    to: '// replay hatch removed',
+    from: "  return params.get('welcome') === '1';",
+    to: '  return false;',
   },
   {
     defect: '?welcome=0 stops suppressing',
@@ -111,20 +105,21 @@ const MUTATIONS = [
   {
     defect: 'shouldShowFirstRun resolves storage in its parameter list again',
     file: 'module',
-    from: 'export function shouldShowFirstRun({\n  hasShareState = false,\n  storage,\n  sessionStorageRef,',
-    to: 'export function shouldShowFirstRun({\n  hasShareState = false,\n  storage = globalThis.localStorage,\n  sessionStorageRef = globalThis.sessionStorage,',
+    from: 'export function shouldShowFirstRun({\n  hasShareState = false,\n',
+    to: 'export function shouldShowFirstRun({\n  hasShareState = false,\n  storage = globalThis.localStorage,\n',
   },
   {
     defect: 'the guarded resolver stops catching, so a hostile getter escapes',
     file: 'module',
-    from: "  try {\n    return kind === 'session'\n      ? globalThis.sessionStorage\n      : globalThis.localStorage;\n  } catch {\n    // Privacy-restricted storage should not make first launch silent.\n    return null;\n  }",
+    from: "  try {\n    return kind === 'session'\n      ? globalThis.sessionStorage\n      : globalThis.localStorage;\n  } catch {\n    // Privacy-restricted storage must not throw out of here.\n    return null;\n  }",
     to: "  return kind === 'session' ? globalThis.sessionStorage : globalThis.localStorage;",
   },
   {
-    defect: 'a blocked getItem throws instead of reading as "nothing stored"',
+    defect:
+      'a blocked setItem throws instead of reporting the write as not saved',
     file: 'module',
-    from: '    return resolveStore(kind, injected)?.getItem?.(key) ?? null;\n  } catch {\n    return null;\n  }',
-    to: '    return resolveStore(kind, injected)?.getItem?.(key) ?? null;\n  } finally {\n    // no catch\n  }',
+    from: '    store.setItem(key, value);\n    return true;\n  } catch {\n    return false;\n  }',
+    to: '    store.setItem(key, value);\n    return true;\n  } finally {\n    // no catch\n  }',
   },
 
   // ── ESC arbitration ───────────────────────────────────────────────────────

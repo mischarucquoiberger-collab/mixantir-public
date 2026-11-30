@@ -45,6 +45,7 @@
 @import './src/ui/styles/panel-surfaces.css';
 @import './src/ui/styles/segmented-control.css';
 @import './src/ui/styles/library.css';
+@import './src/ui/styles/camera-wall.css';
 @import './src/ui/styles/kit.css';
 @import './src/ui/styles/cjk.css';
 @import './src/ui/styles/rtl.css';
@@ -67,5 +68,6 @@
 @import './src/ui/styles/scope-off-shadows.css';
 @import './src/ui/styles/stories-entry.css';
 @import './src/ui/styles/omnibar-dock.css';
+@import './src/ui/styles/jarvis-rows.css';
 @import './src/ui/styles/guide.css';
 @import './src/ui/styles/sonar.css';

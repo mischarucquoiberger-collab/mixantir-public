@@ -241,7 +241,7 @@
 }
 
 .key-setup-get {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: rgba(54, 220, 255, 0.75);
   font-size: 0.58rem;
   letter-spacing: 0.08rem;
@@ -409,4 +409,105 @@ body.scene-playback-mode #key-setup {
   color: rgba(255, 190, 170, 1);
   border-color: rgba(255, 170, 150, 0.65);
   outline: none;
+}
+
+/* CAMERA SOURCES: the camera source keys, under the provider rows, closed
+   by default. The rows reuse the provider row styles above. */
+.key-setup-cameras {
+  display: grid;
+  gap: 0.42rem;
+  margin-top: 0.35rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid rgba(100, 200, 220, 0.15);
+}
+
+.key-setup-cameras-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.7rem;
+  color: rgba(225, 244, 248, 0.92);
+  font-family: var(--font-mono);
+  text-align: start;
+  background: rgba(29, 69, 81, 0.1);
+  border: 1px solid rgba(54, 220, 255, 0.24);
+  border-radius: 0.42rem;
+  cursor: pointer;
+  transition: border-color var(--transition-fast);
+}
+
+.key-setup-cameras-toggle:hover,
+.key-setup-cameras-toggle:focus-visible {
+  border-color: rgba(54, 220, 255, 0.65);
+  outline: none;
+}
+
+.key-setup-cameras-chevron {
+  color: rgba(54, 220, 255, 0.8);
+  font-size: 1rem;
+  transition: transform var(--transition-fast);
+}
+
+html[dir='rtl'] .key-setup-cameras-chevron {
+  transform: scaleX(-1);
+}
+
+.key-setup-cameras[data-open='true'] .key-setup-cameras-chevron {
+  transform: rotate(90deg);
+}
+
+.key-setup-cameras-title {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08rem;
+}
+
+.key-setup-cameras-summary {
+  margin-inline-start: auto;
+  color: rgba(171, 210, 220, 0.66);
+  font-size: 0.58rem;
+  letter-spacing: 0.08rem;
+  white-space: nowrap;
+}
+
+.key-setup-camera-rows {
+  display: grid;
+  gap: 0.42rem;
+}
+
+.key-setup-camera-rows[hidden] {
+  display: none;
+}
+
+.key-setup-camera-state {
+  padding: 0.05rem 0.3rem;
+  color: rgba(171, 210, 220, 0.75);
+  font-size: 0.5rem;
+  letter-spacing: 0.06rem;
+  border: 1px solid rgba(148, 200, 220, 0.28);
+  border-radius: 0.3rem;
+  white-space: nowrap;
+}
+
+.key-setup-camera-state[data-camera-state='on'] {
+  color: rgba(120, 235, 175, 0.9);
+  border-color: rgba(84, 227, 156, 0.4);
+}
+
+.key-setup-camera-state[data-camera-state='rejected'] {
+  color: rgba(255, 170, 150, 0.9);
+  border-color: rgba(255, 170, 150, 0.45);
+}
+
+.key-setup-camera-state[data-camera-state='stale'],
+.key-setup-camera-state[data-camera-state='loading'] {
+  color: rgba(255, 210, 140, 0.85);
+  border-color: rgba(255, 200, 120, 0.35);
+}
+
+/* A camera row's head carries a state badge too; on a narrow screen it
+   wraps instead of pushing the GET KEY link out of the card. */
+.key-setup-camera-row .key-setup-row-head {
+  flex-wrap: wrap;
 }

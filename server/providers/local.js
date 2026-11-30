@@ -22,6 +22,7 @@ import { aisLiveProxy } from './vessels/ais-live.js';
 import { trackBackfillProxies } from './aircraft/tracks.js';
 import { openAiRealtimeProxy } from './openai.js';
 import { geminiLiveProxy } from './gemini.js';
+import { jarvisProxy } from './jarvis.js';
 import { googlePlacesContextProxy } from './places.js';
 import { mapillaryProxy } from './mapillary.js';
 import { keySetupEndpoint } from '../standalone/key-setup.js';
@@ -68,7 +69,10 @@ function localProviderPlugins({
     regionalBriefProxy(),
     geocodeProxy({ storageDir: nominatimStorageDir }),
     weatherEffectsProxy(),
-    cctvProxy({ sourceRoot: defaultSourceRoot }),
+    cctvProxy({
+      sourceRoot: defaultSourceRoot,
+      cacheDir: path.join(defaultSourceRoot, '.gev-cache', 'cctv'),
+    }),
     radioBrowserProxy(),
     gbfsProxy(),
     localReceiversProxy(),
@@ -79,6 +83,7 @@ function localProviderPlugins({
     trackBackfillProxies(),
     openAiRealtimeProxy({ realtime }),
     ...(gemini ? [geminiLiveProxy({ realtime: gemini })] : []),
+    jarvisProxy(),
     googlePlacesContextProxy(),
     windProxy(),
     weatherProxy(),

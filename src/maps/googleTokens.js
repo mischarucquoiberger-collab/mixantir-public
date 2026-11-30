@@ -31,6 +31,7 @@ export function createGoogleTokenSource({
 } = {}) {
   let current = null;
   let pending = null;
+  let offered = null;
 
   async function request() {
     try {
@@ -60,7 +61,16 @@ export function createGoogleTokenSource({
         pending = null;
       });
       current = await pending;
+      offered = current !== null;
       return current?.accessToken ?? null;
+    },
+    /**
+     * Null until a request has settled; then whether it yielded a usable
+     * token (false for 204, a refusal, a malformed or expired answer, or a
+     * network error).
+     */
+    get offered() {
+      return offered;
     },
   };
 }

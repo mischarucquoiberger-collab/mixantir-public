@@ -14,6 +14,8 @@ import UiButton from '../../kit/UiButton.vue';
 import UiCloseButton from '../../kit/UiCloseButton.vue';
 import UiIcon from '../../kit/UiIcon.vue';
 import AltitudeGraph from './AltitudeGraph.vue';
+import { useJarvisStore } from '../../stores/jarvis.js';
+import { jarvisEnabled } from '../../../jarvis/enabled.js';
 
 // What the Context panel shows while nothing is picked: where the camera is
 // looking (place, region, local solar time, daylight, how wide the view is),
@@ -22,6 +24,11 @@ import AltitudeGraph from './AltitudeGraph.vue';
 // that item's card. It reads again when the camera settles, and every few
 // seconds so moving things stay current.
 const store = useEntityCardStore();
+// Jarvis (SPEC 24): while he is on, the ask button names him; while his
+// talk is mounted its question goes to his exchange (entityContextBridge.js
+// askChat).
+const jarvis = useJarvisStore();
+const jarvisOn = computed(() => jarvisEnabled() && jarvis.on);
 
 // What a moving item is doing, as the layer's own display shows it (transit
 // vehicles report it): an icon on its row, its words on hover.
@@ -417,7 +424,7 @@ const distance = (km) =>
 
     <div class="view-context__actions">
       <UiButton class="entity-card__action entity-card__action--ask" @click="store.askAboutView(groups)">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>{{ t("Ask GEV what's here") }}
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>{{ jarvisOn ? t("Ask Jarvis what's here") : t("Ask Mixantir what's here") }}
       </UiButton>
     </div>
   </section>

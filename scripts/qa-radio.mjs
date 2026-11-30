@@ -296,6 +296,14 @@ async function main() {
         });
         return;
       }
+      if (url.origin === APP_ORIGIN && url.pathname === '/api/vessels/status') {
+        request.respond({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ hasKey: true, status: 'live' }),
+        });
+        return;
+      }
       if (url.origin === APP_ORIGIN && url.pathname === '/api/vessels') {
         request.respond({
           status: 200,

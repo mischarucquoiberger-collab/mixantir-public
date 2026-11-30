@@ -1,6 +1,7 @@
 /** Own panel collapsed-state preferences and the one-time layout-reset notice. */
 import { t } from '../i18n/index.js';
 import { readPanelState } from './rail/panelState.js';
+import { startPanelLayout } from '../startState.js';
 /** Versioned localStorage namespace prefix to invalidate stale panel layouts. */
 const PANEL_LAYOUT_STORAGE_VERSION = 'v6';
 /**
@@ -54,10 +55,18 @@ export class PanelPositionControls {
     return `godsEyeView.${PANEL_LAYOUT_STORAGE_VERSION}.panelCollapsed.${panelId}`;
   }
 
-  _restorePanelCollapsedState(panelId, { allowStored = true } = {}) {
+  _restorePanelCollapsedState(
+    panelId,
+    { allowStored = true, startLayout = startPanelLayout(panelId) } = {},
+  ) {
     const panelEl = document.getElementById(panelId);
     if (!panelEl) return;
-    let collapsed = this._shownPanel(panelEl).collapsed;
+    // The owner's start layout (startState.js) wins over what the last
+    // session stored; a share's own panel state still applies after it.
+    if (startLayout) allowStored = false;
+    let collapsed = startLayout?.open
+      ? false
+      : this._shownPanel(panelEl).collapsed;
     let stored = null;
     if (allowStored) {
       try {
@@ -76,16 +85,22 @@ export class PanelPositionControls {
     // to offer controls for things already happening, while competing with the
     // first-run mission card for the one first impression there is. A stored
     // choice still wins in both directions, so anyone who opens it keeps it.
-    if (panelId === 'pp-toggles' && stored === null) collapsed = true;
+    if (panelId === 'pp-toggles' && stored === null && !startLayout?.open)
+      collapsed = true;
     this._presentPanel(panelEl, { collapsed });
     // Bodies that expand themselves on first appearance must not override a
-    // choice the user (or a share link) already made.
+    // choice the user (or a share link) already made. Under the start layout
+    // a panel it leaves closed behaves as a first visit's ('default').
     if (panelEl.dataset)
-      panelEl.dataset.collapsedPreference = !allowStored
-        ? 'share'
-        : stored === null
-          ? 'default'
-          : 'stored';
+      panelEl.dataset.collapsedPreference = startLayout
+        ? startLayout.open
+          ? 'start'
+          : 'default'
+        : !allowStored
+          ? 'share'
+          : stored === null
+            ? 'default'
+            : 'stored';
   }
 
   _savePanelCollapsedState(panelId, collapsed) {

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'"
+    />
+    <title>Mixantir</title>
+    <link rel="stylesheet" href="launcher.css" />
+    <script src="launcher.js" defer></script>
+  </head>
+  <body>
+    <main id="launcher" data-view="starting">
+      <img class="logo" src="../../generated/logo.svg" alt="" />
+      <h1 data-role="title">Mixantir</h1>
+      <p class="status" data-role="status">Starting…</p>
+      <p class="elapsed" data-role="elapsed" hidden></p>
+      <p class="body" data-role="body" hidden></p>
+      <p class="hint" data-role="hint" hidden></p>
+      <p class="notice" data-role="notice" hidden></p>
+      <pre class="log" data-role="log" hidden></pre>
+      <div class="actions" data-role="actions"></div>
+    </main>
+  </body>
+</html>

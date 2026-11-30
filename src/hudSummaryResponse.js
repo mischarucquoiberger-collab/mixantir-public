@@ -1,6 +1,7 @@
 import {
   SNAPSHOT_FEED_STATES,
   feedProvenanceEnvelope,
+  layerAwaitsKey,
   layerSnapshots,
   provenanceTag,
 } from './data/layerSnapshot.js';
@@ -51,7 +52,7 @@ export function isHudSummaryUnconfigured(status, data) {
  * does not depend on the summary's language or wording.
  */
 export const HUD_SUMMARY_INSTRUCTIONS = [
-  "Write one concise intelligence-HUD summary for God's Eye View.",
+  'Write one concise intelligence-HUD summary for Mixantir.',
   'Use only the supplied place, street, nearby-place, enabled-layer labels, and feedProvenance.',
   'Prefer the clearest named place and include a relevant enabled layer only when useful.',
   'In the summary, name layers only as in enabledLayerLabels; never copy layer names or state words from feedProvenance into it.',
@@ -257,12 +258,16 @@ export function hudSummaryLayerContext(layers = [], options) {
 
 /**
  * The warning for the HUD telemetry line when an enabled feed is not
- * nominal.
+ * nominal. A layer that only waits for its key is guidance, not a fault, so
+ * it adds no warning; what the model, tools and voice are told
+ * (`hudSummaryLayerContext`) still says `unavailable`.
  * @param {Array<object>} [layers]
  * @param {{ now?: number }} [options]
  * @returns {{ state: string, names: string[] }|null}
  */
 export function hudTelemetryProvenance(layers = [], options) {
-  const snapshots = layerSnapshots(layers, options).filter((s) => s.enabled);
+  const rows = Array.isArray(layers) ? layers : [];
+  const shown = rows.filter((row) => !layerAwaitsKey(row));
+  const snapshots = layerSnapshots(shown, options).filter((s) => s.enabled);
   return provenanceTag(feedProvenanceEnvelope(snapshots, options));
 }

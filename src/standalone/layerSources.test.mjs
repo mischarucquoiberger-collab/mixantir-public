@@ -49,3 +49,15 @@ test('traffic and installations own separate local OpenFreeMap lifetimes', () =>
     'installation destroy cannot clear traffic work',
   );
 });
+
+test("the app's vessel source asks the server for its key status first", async (t) => {
+  const urls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    urls.push(String(url));
+    return Response.json({ hasKey: false, status: 'missing-key' });
+  });
+  await assert.rejects(createStandaloneLayerSources().vessels.getSnapshot(), {
+    code: 'key-required',
+  });
+  assert.deepEqual(urls, ['http://localhost/api/vessels/status']);
+});

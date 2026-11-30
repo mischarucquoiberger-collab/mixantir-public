@@ -115,6 +115,113 @@ export const textProtocols = {
   },
 };
 
+/**
+ * The server's voice key status: `POST` answers 200 `{ openai, gemini }`,
+ * each false only when that provider's routes would refuse for a missing
+ * key. It never carries a key.
+ */
+export const VOICE_KEY_STATUS_ENDPOINT = '/api/voice/status';
+// The longest the status may delay a voice or chat request.
+const KEY_STATUS_TIMEOUT_MS = 2000;
+
+// Kept for the whole page: the providers a status answer said hold a key, and
+// whether the status could not be read (then every request goes on as it
+// would without it). A keyless answer is not kept, so a key added later is
+// found by the next request.
+let keyedProviders = new Set();
+let keyStatusUnusable = false;
+let keyStatusPending = null;
+
+/** Forget the page's voice key status (tests only). */
+export function _resetVoiceKeyStatusForTest() {
+  keyedProviders = new Set();
+  keyStatusUnusable = false;
+  keyStatusPending = null;
+}
+
+/** The status answer, or null when it failed, was unreadable or took 2 s. */
+function readVoiceKeyStatus(fetchImpl) {
+  const abort = new AbortController();
+  let timer;
+  const deadline = new Promise((resolve) => {
+    timer = setTimeout(() => {
+      abort.abort();
+      resolve(null);
+    }, KEY_STATUS_TIMEOUT_MS);
+  });
+  const answer = (async () => {
+    try {
+      const response = await fetchImpl(VOICE_KEY_STATUS_ENDPOINT, {
+        method: 'POST',
+        cache: 'no-store',
+        redirect: 'error',
+        signal: abort.signal,
+      });
+      if (response?.status !== 200) {
+        void response?.body?.cancel?.()?.catch?.(() => {});
+        return null;
+      }
+      const data = await response.json();
+      return data && typeof data === 'object' && !Array.isArray(data)
+        ? data
+        : null;
+    } catch {
+      return null;
+    }
+  })();
+  return Promise.race([answer, deadline]).finally(() => clearTimeout(timer));
+}
+
+/** True only when this page's status answer says `provider` has no key. */
+async function voiceKeyMissing(provider, fetchImpl) {
+  if (keyStatusUnusable || keyedProviders.has(provider)) return false;
+  keyStatusPending ??= readVoiceKeyStatus(fetchImpl).finally(() => {
+    keyStatusPending = null;
+  });
+  const status = await keyStatusPending;
+  if (!status) {
+    keyStatusUnusable = true;
+    return false;
+  }
+  for (const name of Object.keys(textProtocols))
+    if (status[name] === true) keyedProviders.add(name);
+  return status[provider] === false;
+}
+
+/**
+ * Wrap the fetch of one provider's key-bearing route. Until the page knows
+ * the server holds that provider's key, the status is asked first; when it
+ * says the key is missing, the route is not asked and its own refusal (503,
+ * `API_KEY_MISSING`, `refusal` as the error text) is answered here, so a
+ * keyless server adds no failed request to the console. Any other answer,
+ * a failed status or one slower than 2 s sends the request as before.
+ */
+export function keyCheckedFetch(provider, fetchImpl, refusal) {
+  return async (url, init = {}) => {
+    const check = voiceKeyMissing(provider, fetchImpl);
+    const signal = init.signal;
+    const missing = await (signal
+      ? new Promise((resolve, reject) => {
+          const stop = () => reject(signal.reason);
+          if (signal.aborted) return stop();
+          signal.addEventListener('abort', stop, { once: true });
+          check.then(resolve, reject).finally(() => {
+            signal.removeEventListener('abort', stop);
+          });
+        })
+      : check);
+    if (!missing) return fetchImpl(url, init);
+    signal?.throwIfAborted();
+    return new Response(
+      JSON.stringify({ error: refusal, code: 'API_KEY_MISSING' }),
+      {
+        status: 503,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      },
+    );
+  };
+}
+
 export const emptyTextUsage = () => ({
   requests: 0,
   reportedRequests: 0,

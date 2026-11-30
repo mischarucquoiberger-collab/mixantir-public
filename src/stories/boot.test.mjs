@@ -34,6 +34,9 @@ globalThis.HTMLCanvasElement.prototype.getContext = (kind) =>
 globalThis.requestAnimationFrame = () => 0;
 globalThis.cancelAnimationFrame = () => {};
 
+// Stories is switched off in the app (enabled.js); these tests run it on.
+const { setStoriesEnabledForTests } = await import('./enabled.js');
+setStoriesEnabledForTests(true);
 const { bootStories, stopVoiceForStories, storiesOpener } =
   await import('./boot.js');
 const { useStoriesStore } = await import('../ui/stores/stories.js');

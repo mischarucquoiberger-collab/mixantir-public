@@ -1,9 +1,34 @@
 import { createTextChatHandler } from '../common/textChat.js';
 import { invalidCalls } from '../common/textTools.js';
 import { textInstructions } from '../common/textInstructions.js';
+import { jarvisEnabled } from '../jarvis/persona.js';
 import { GEV_REALTIME_TOOLS, offeredTools } from '../openai/tools.js';
 import { resolveOverpassUpstreams } from '../overpass/constants.js';
 import { normalizeGeminiModel } from './config.js';
+import {
+  createDailyQuestions,
+  sharedDailyQuestions,
+} from '../common/dailyQuestions.js';
+
+/**
+ * Tool rounds after the person's last words: model turns that called, back
+ * to the last user turn that carries text (results come as user turns too).
+ */
+export function geminiToolRounds(contents) {
+  if (!Array.isArray(contents)) return null;
+  let rounds = 0;
+  for (let i = contents.length - 1; i >= 0; i--) {
+    const parts = Array.isArray(contents[i]?.parts) ? contents[i].parts : [];
+    if (contents[i]?.role === 'user' && parts.some((part) => 'text' in part))
+      return rounds;
+    if (
+      contents[i]?.role === 'model' &&
+      parts.some((part) => part.functionCall)
+    )
+      rounds += 1;
+  }
+  return rounds;
+}
 
 // The Gemini token route's throttle default (GEV_RATELIMIT_GEMINI_PER_MIN).
 export const GEMINI_DEFAULT_PER_MIN = 30;
@@ -88,10 +113,28 @@ export function createGeminiChatHandler({
     process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite',
   resolveApiKey = () => process.env.GEMINI_API_KEY,
   resolveProviderRateLimit = () => process.env.GEV_RATELIMIT_GEMINI_PER_MIN,
+  environment = process.env,
+  // As the OpenAI route: the ceiling of calls to the model a day while Jarvis
+  // is on.
+  countsDir = null,
+  serverName = 'app',
+  dailyQuestions,
   ...options
 } = {}) {
+  const daily =
+    dailyQuestions ??
+    (countsDir
+      ? sharedDailyQuestions(countsDir, { environment, serverName })
+      : createDailyQuestions({
+          environment,
+          serverName,
+          ...(options.now ? { now: options.now } : {}),
+          ...(options.log ? { log: options.log } : {}),
+        }));
   return createTextChatHandler({
     ...options,
+    dailyQuestions: daily,
+    toolRounds: (input) => geminiToolRounds(input?.contents),
     provider: 'gemini',
     resolveApiKey,
     resolveProviderRateLimit,
@@ -108,13 +151,19 @@ export function createGeminiChatHandler({
       if (!pairedContents(input.contents)) return null;
       const overpass = overpassConfigured();
       return {
+        model,
         endpoint: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         headers: (key) => ({ 'x-goog-api-key': key }),
         body: {
           contents: input.contents,
           systemInstruction: {
             parts: [
-              { text: textInstructions(annotationGuidance, { overpass }) },
+              {
+                text: textInstructions(annotationGuidance, {
+                  overpass,
+                  jarvis: jarvisEnabled(environment),
+                }),
+              },
             ],
           },
           tools: [

@@ -30,3 +30,15 @@ pinokio/.installed
 
 # Transient: a release interrupted mid-assembly (npm run changelog recovers it)
 changelog.d/.assembling/
+# Opening media (large video, commercial song): kept out of git, see docs/INTRO.md.
+public/intro/media/*.mp4
+public/intro/media/*.mp3
+public/intro/media/*.m4a
+# Python's caches (the opening's artwork scripts in scripts/intro-artwork are Python):
+# their files hold the full path of the project folder.
+__pycache__/
+
+# The separate JARVIS project and the original videos sit beside the app in a
+# working copy; they are not part of this repository.
+/JARVIS/
+/VIDS/

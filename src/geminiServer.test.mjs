@@ -35,6 +35,8 @@ async function fixture(t, options = {}) {
     resolveHost: () => '',
     resolveAllowedHosts: () => '',
     resolveRateLimit: () => '0',
+    // Jarvis on, as with JARVIS_ENABLED unset (the live persona, SPEC 26.5.8).
+    resolveJarvis: () => true,
     now: () => ISSUED_AT,
     fetchImpl: async (...args) => {
       calls.push(args);
@@ -295,7 +297,11 @@ test('only the PTT gesture selects manual activity in the complete locked setup'
   const { realtimeInputConfig, ...shared } = manual.config;
   assert.equal(JSON.stringify(shared), JSON.stringify(ordinary.config));
   assert.equal(
-    JSON.stringify(createGeminiLiveConfig(undefined, 'open-mic')),
+    JSON.stringify(
+      createGeminiLiveConfig(undefined, 'open-mic', undefined, {
+        jarvis: true,
+      }),
+    ),
     JSON.stringify(ordinary.config),
   );
   assert.throws(

@@ -215,3 +215,57 @@ test('a count click is the card on top for every layer, unless the count yields'
     picking.unregisterPickOwner('flights');
   }
 });
+
+test('a part of a camera’s drawing names its camera; every other id names none', () => {
+  const records = new Map(
+    ['cam-a', 'cam-b', 'cctv-odd-cap'].map((id) => [id, { camera: { id } }]),
+  );
+  const state = { _activeCameraId: 'cam-a', _recordById: records };
+  const selection = createSelection({
+    state,
+    services: {
+      activation: { CCTV_ACTIVATION_RESULT },
+      picking: { resolvePickId: () => null },
+    },
+    parts: {},
+    source: {},
+  });
+  const name = selection.pickedPartCameraId;
+  // The ids the layer's pick owner (lifecycle.js) claims as camera parts.
+  for (const part of [
+    'ray-tl',
+    'ray-tr',
+    'ray-br',
+    'ray-bl',
+    'cap',
+    'plane',
+    'plane-label',
+  ]) {
+    assert.equal(name(`cctv-cam-b-${part}`), 'cam-b', part);
+    assert.equal(name(`cctv-cam-a-${part}`), 'cam-a', part);
+  }
+  // An ADJUST handle is drawn on the active camera.
+  assert.equal(name('cctv-gizmo-ring-heading'), 'cam-a');
+  // A camera's own id (its icon) is no part, even one shaped like a part.
+  for (const id of ['cam-a', 'cam-b', 'cctv-odd-cap'])
+    assert.equal(name(id), null);
+  // Parts of no camera, other families and no id at all.
+  for (const id of [
+    'cctv-cam-c-ray-br',
+    'cctv-cam-a-ray-xx',
+    'cctv-cam-a',
+    'cctv--cap',
+    'a1b2c3',
+    'flights:1',
+    '',
+    null,
+    undefined,
+    42,
+  ])
+    assert.equal(name(id), null, String(id));
+  // No active camera: an ADJUST handle names none.
+  state._activeCameraId = null;
+  assert.equal(name('cctv-gizmo-ring-heading'), null);
+  state._activeCameraId = 'gone';
+  assert.equal(name('cctv-gizmo-ring-heading'), null);
+});

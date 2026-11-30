@@ -443,6 +443,8 @@ const OPTION_GROUPS = Object.freeze({
     }),
     booleanOption('showProjection', 'p', true),
     booleanOption('autoHop', 'a', false),
+    // Only cameras whose live video is on air now (SPEC 22.4).
+    booleanOption('liveOnly', 'l', true),
   ]),
   'recent-imagery': Object.freeze([
     // Box edges in degrees × 100000; latitudes stop at the Web-Mercator limit.

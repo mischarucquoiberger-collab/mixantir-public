@@ -5,6 +5,23 @@ import { invalidCalls } from '../common/textTools.js';
 import { textInstructions } from '../common/textInstructions.js';
 import { GEV_REALTIME_TOOLS, offeredTools } from './tools.js';
 import { resolveOverpassUpstreams } from '../overpass/constants.js';
+import { jarvisEnabled } from '../jarvis/persona.js';
+import {
+  createDailyQuestions,
+  sharedDailyQuestions,
+} from '../common/dailyQuestions.js';
+
+/** Tool rounds after the last user message: assistant turns that called. */
+export function openAiToolRounds(messages) {
+  if (!Array.isArray(messages)) return null;
+  let rounds = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i]?.role === 'user') return rounds;
+    if (messages[i]?.role === 'assistant' && messages[i].tool_calls?.length)
+      rounds += 1;
+  }
+  return rounds;
+}
 
 const object = (value) =>
   value && typeof value === 'object' && !Array.isArray(value);
@@ -98,10 +115,27 @@ export function createOpenAiChatHandler({
   resolveChatModel = () => process.env.OPENAI_CHAT_MODEL || 'gpt-4.1-mini',
   resolveProviderRateLimit = () => process.env.GEV_RATELIMIT_OPENAI_PER_MIN,
   environment = process.env,
+  // The counts folder for the ceiling of calls to the model a day (null: in
+  // memory); the app's plugin passes Jarvis's counts folder.
+  countsDir = null,
+  serverName = 'app',
+  dailyQuestions,
   ...options
 } = {}) {
+  const daily =
+    dailyQuestions ??
+    (countsDir
+      ? sharedDailyQuestions(countsDir, { environment, serverName })
+      : createDailyQuestions({
+          environment,
+          serverName,
+          ...(options.now ? { now: options.now } : {}),
+          ...(options.log ? { log: options.log } : {}),
+        }));
   return createTextChatHandler({
     ...options,
+    dailyQuestions: daily,
+    toolRounds: (input) => openAiToolRounds(input?.messages),
     provider: 'openai',
     resolveApiKey,
     resolveProviderRateLimit,
@@ -143,7 +177,10 @@ export function createOpenAiChatHandler({
           messages: [
             {
               role: 'system',
-              content: textInstructions(annotationGuidance, { overpass }),
+              content: textInstructions(annotationGuidance, {
+                overpass,
+                jarvis: jarvisEnabled(environment),
+              }),
             },
             ...input.messages,
           ],

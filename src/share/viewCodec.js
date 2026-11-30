@@ -298,6 +298,7 @@ export const SHARE_VIEW_LAYER_OPTION_ABSENT = Object.freeze({
     coverageMode: 'on',
     showProjection: true,
     autoHop: false,
+    liveOnly: true,
   }),
   'recent-imagery': Object.freeze({
     west: null,

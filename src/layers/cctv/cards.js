@@ -16,9 +16,13 @@ import {
   CCTV_AMBIENT_CARD_DRAIN_CAP,
   CARD_GAP_PX,
   CARD_FETCH_TICK_MS,
+  CARD_FRAME_TIMEOUT_MS,
 } from './policy.js';
 
 export function createCards({ state: layerState, services, parts, source }) {
+  // Each in-flight card fetch's deadline timer, so that stopping the pacer or
+  // hiding the page clears it instead of leaving it to fire and do nothing.
+  const cardFetchDeadlines = new WeakMap();
   /**
    * Configures optional CCTV card presentation without changing card density.
    * The active-camera thumbnail defaults OFF, preserving the shipped behavior
@@ -129,8 +133,10 @@ export function createCards({ state: layerState, services, parts, source }) {
         ),
         inView,
         // Québec's browser-only sources have no registered frame endpoint;
-        // keep them out of still-card fill just like video feeds.
+        // keep them out of still-card fill just like video feeds. With LIVE
+        // ONLY on no still card stands on the map (SPEC 22.9; MJPEG too).
         isVideo:
+          layerState._liveOnly === true ||
           parts.model.isVideoFeedCamera(record.camera) ||
           parts.model.isBrowserOverlayCamera(record.camera),
         sx,
@@ -303,7 +309,18 @@ export function createCards({ state: layerState, services, parts, source }) {
 
     const image = new Image();
     layerState._cardFetchImages.add(image);
+    // A picture that settles neither way is given up after
+    // CARD_FRAME_TIMEOUT_MS, so one hung answer cannot hold the only in-flight
+    // place for good. `settled` makes every settle count once: a late event
+    // after the deadline neither counts a second failure nor replaces the slot.
+    let deadline = null;
+    let settled = false;
     const settle = (ok) => {
+      clearTimeout(deadline);
+      deadline = null;
+      cardFetchDeadlines.delete(image);
+      if (settled) return;
+      settled = true;
       image.onload = null;
       image.onerror = null;
       if (layerState._cardFetchImages.delete(image)) {
@@ -335,6 +352,17 @@ export function createCards({ state: layerState, services, parts, source }) {
     };
     image.onload = () => settle(true);
     image.onerror = () => settle(false);
+    deadline = setTimeout(() => {
+      deadline = null;
+      cardFetchDeadlines.delete(image);
+      // Settled, pacer stopped or page hidden: the image has left the set and
+      // nothing is owed.
+      if (!layerState._cardFetchImages.has(image)) return;
+      settle(false);
+      image.removeAttribute?.('src');
+    }, CARD_FRAME_TIMEOUT_MS);
+    deadline.unref?.();
+    cardFetchDeadlines.set(image, deadline);
     image.src = parts.frames.frameUrlFor(record.camera, refreshMs);
   }
 
@@ -356,6 +384,8 @@ export function createCards({ state: layerState, services, parts, source }) {
       layerState._cardFetchTimer = 0;
     }
     for (const image of layerState._cardFetchImages) {
+      clearTimeout(cardFetchDeadlines.get(image));
+      cardFetchDeadlines.delete(image);
       image.onload = null;
       image.onerror = null;
       image.removeAttribute('src');
@@ -387,6 +417,8 @@ export function createCards({ state: layerState, services, parts, source }) {
   function handleVisibilityChange() {
     if (!document.hidden) return;
     for (const image of layerState._cardFetchImages) {
+      clearTimeout(cardFetchDeadlines.get(image));
+      cardFetchDeadlines.delete(image);
       image.onload = null;
       image.onerror = null;
       image.removeAttribute('src');

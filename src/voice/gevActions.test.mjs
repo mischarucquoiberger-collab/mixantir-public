@@ -311,6 +311,23 @@ test('voice changes nothing behind Stories while it is open', async () => {
   }
 });
 
+test('with no Stories opener (switched off, or an inline embed) open_stories is a plain refusal', async () => {
+  const { viewer, styleManager } = createVoiceNavigationHarness();
+  const runner = createGevActionRunner({
+    viewer,
+    styleManager,
+    dataManager: { layers: new Map(), getAll: () => [] },
+    openStories: null,
+  });
+  const result = await runner('open_stories');
+  assert.equal(result.ok, false);
+  assert.equal(result.applied, false);
+  assert.equal(result.unavailable, true);
+  // The English of the catalog's "{label} is unavailable", no host jargon.
+  assert.equal(result.error, 'Stories is unavailable.');
+  assert.equal(result.say, 'Stories is unavailable.');
+});
+
 test('opening Stories only admits current requests and can stop its own session', async () => {
   const { viewer, styleManager } = createVoiceNavigationHarness();
   const first = new AbortController();

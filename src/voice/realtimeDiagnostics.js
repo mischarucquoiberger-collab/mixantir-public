@@ -181,7 +181,12 @@ export class RealtimeDiagnostics {
     this.errors.unshift(record);
     this.errors.length = Math.min(this.errors.length, ERROR_LOG_LIMIT);
     storeErrors(this.errors);
-    console.error('[GEV Realtime]', record);
+    // A missing server key is a setup note, not a fault of the session.
+    if (record.code === 'API_KEY_MISSING') {
+      console.info('[GEV Realtime]', record.message);
+    } else {
+      console.error('[GEV Realtime]', record);
+    }
     this.debugLog('error', record);
     this.setStatus(
       'error',

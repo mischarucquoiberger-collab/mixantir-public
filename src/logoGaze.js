@@ -47,6 +47,41 @@ export function calculateLogoGaze(
   return { x: dx * scale, y: dy * scale };
 }
 
+let copies = 0;
+
+/**
+ * Give one inlined copy of the logo ids of its own: every id gets a suffix
+ * for this copy, and so does every reference to it (url(#…) in any
+ * attribute, href="#…"). The page inlines the same file in several places
+ * (the old loading screen and the title bar); with shared ids each
+ * url(#…) resolves to the first copy in the page, so hiding or removing
+ * that copy took the other's gradients and glows with it.
+ *
+ * @param {SVGSVGElement} svg - A copy not yet in the page.
+ */
+export function ownIds(svg) {
+  copies += 1;
+  const suffix = `-c${copies}`;
+  const renamed = new Map();
+  for (const element of svg.querySelectorAll('[id]')) {
+    renamed.set(element.id, element.id + suffix);
+    element.id += suffix;
+  }
+  if (!renamed.size) return;
+  const local = (id) => renamed.get(id) ?? id;
+  for (const element of [svg, ...svg.querySelectorAll('*')])
+    for (const { name, value } of [...element.attributes]) {
+      if (name === 'id') continue;
+      let next = value.replace(
+        /url\(\s*(['"]?)#([^'")\s]+)\1\s*\)/g,
+        (_, quote, id) => `url(${quote}#${local(id)}${quote})`,
+      );
+      if (/(^|:)href$/.test(name) && next.startsWith('#'))
+        next = `#${local(next.slice(1))}`;
+      if (next !== value) element.setAttribute(name, next);
+    }
+}
+
 /**
  * Make every same-origin logo object marked with `data-logo-gaze` follow the
  * pointer. Only the globe and its latitude/longitude cage move; the eye shell
@@ -131,11 +166,13 @@ export function initLogoGaze(root = document) {
         svg.setAttribute('aria-hidden', 'true');
         svg.setAttribute('focusable', 'false');
         svg.querySelector('title')?.remove();
-        state.element.replaceChildren(svg);
+        // Found inside this copy before its ids change.
         state.parts = [
           svg.querySelector('#globe'),
           svg.querySelector('#globe_cage'),
         ].filter(Boolean);
+        ownIds(svg);
+        state.element.replaceChildren(svg);
         applyTransform(state);
       }
     } catch {

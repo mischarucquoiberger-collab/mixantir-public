@@ -282,6 +282,29 @@ for (const provider of ['openai', 'gemini']) {
       h.chat.stop();
     });
 
+  test(`${provider}: only a missing key marks the error as a key note`, async () => {
+    for (const [status, body, missingKey] of [
+      [503, { error: 'Provider refused', code: 'API_KEY_MISSING' }, true],
+      [503, { error: 'Provider refused', code: 'CODEX_OAUTH_REQUIRED' }, false],
+      [502, { error: 'Refused', code: 'API_KEY_REJECTED' }, false],
+      [503, { error: 'unavailable' }, false],
+    ]) {
+      const h = harness(provider, () => Response.json(body, { status }));
+      h.chat.start();
+      h.chat.sendText('Hello');
+      await settle();
+      assert.equal(h.errors().length, 1);
+      // Any other error event keeps exactly its earlier shape.
+      assert.equal(
+        Object.hasOwn(h.errors()[0], 'missingKey'),
+        missingKey,
+        body.code ?? 'plain 503',
+      );
+      if (missingKey) assert.equal(h.errors()[0].missingKey, true);
+      h.chat.stop();
+    }
+  });
+
   for (const [status, body, headers, expected] of [
     [
       502,
@@ -333,6 +356,45 @@ for (const provider of ['openai', 'gemini']) {
       assert.equal(h.errors()[0].detail, expected());
       h.chat.stop();
     });
+
+  test(`${provider}: the day's ceiling (limit "day") says the day's questions are used up, and only it is marked`, async () => {
+    const day = harness(provider, () =>
+      Response.json(
+        {
+          error: 'Could not connect. Try again.',
+          code: 'RATE_LIMITED',
+          limit: 'day',
+        },
+        { status: 429, headers: { 'Retry-After': '3600' } },
+      ),
+    );
+    day.chat.start();
+    day.chat.sendText('Hello');
+    await settle();
+    assert.equal(
+      day.errors()[0].detail,
+      t("Today's questions are used up. Ask me again tomorrow."),
+    );
+    assert.doesNotMatch(day.errors()[0].detail, /try again/i);
+    assert.equal(day.errors()[0].limit, 'day');
+    day.chat.stop();
+    // A throttle for a moment keeps its own sentence and carries no mark.
+    const busy = harness(provider, () =>
+      Response.json(
+        { error: 'Refused', code: 'RATE_LIMITED', limit: 'minute' },
+        { status: 429, headers: { 'Retry-After': '42' } },
+      ),
+    );
+    busy.chat.start();
+    busy.chat.sendText('Hello');
+    await settle();
+    assert.equal(
+      busy.errors()[0].detail,
+      t('Too many chat requests. Try again in {seconds} s.', { seconds: 42 }),
+    );
+    assert.equal('limit' in busy.errors()[0], false);
+    busy.chat.stop();
+  });
 
   test(`${provider}: a gateway timeout without a JSON body still reads as a timeout`, async () => {
     const h = harness(

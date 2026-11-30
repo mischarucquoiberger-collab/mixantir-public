@@ -1,8 +1,12 @@
-/* Shared desktop command surface. Mobile and exclusive owners keep their layout. */
+/* Shared desktop command surface. Mobile and exclusive owners keep their layout.
+   With Jarvis on the field is not mounted (SPEC 27.6): his dock keeps the
+   layout where it is. */
 body:not(.mobile-shell):not(.cockpit-mode):not(.scene-playback-mode):not(
     .ui-clean-view
   ):not(.recording-mode):where(
-    :has(#gev-omnibar):has(#command-dock > #gev-voice-control)
+    :has(#gev-omnibar, #command-dock > .jarvis-dock):has(
+      #command-dock > #gev-voice-control
+    )
   ) {
   --omnibar-dock-width: clamp(400px, 32vw, 460px);
   /* Clear of the attribution line under it, however many lines it wraps

@@ -430,7 +430,10 @@ export class GevRealtimeController extends RealtimeFacade {
       ...(status === 'error' && { errorDismissed: false }),
     });
     this.updateVoiceButtonLabel();
-    const shownStatus = STATUS_STATES.has(status) ? status : 'idle';
+    // A missing key is a setup note, not a fault: the label reads OFF and
+    // the detail KEY REQUIRED, while the machine state stays 'error'.
+    const keyNote = status === 'error' && missingKey;
+    const shownStatus = !keyNote && STATUS_STATES.has(status) ? status : 'idle';
     this.ui.update('status', { text: () => voiceStatusLabel(shownStatus) });
     // Words are given as functions, so a locale change words them again.
     const holdToTalk = status === 'listening' && this.pushToTalkMode;
@@ -443,7 +446,9 @@ export class GevRealtimeController extends RealtimeFacade {
         : translateKnown(detail);
     const primaryDetail = () =>
       status === 'error'
-        ? t('VOICE UNAVAILABLE')
+        ? keyNote
+          ? t('KEY REQUIRED')
+          : t('VOICE UNAVAILABLE')
         : resolvedDetail() ||
           (status === 'idle' ? t('VOICE STANDBY') : t('VOICE ACTIVE'));
     this.ui.update('detail', { text: primaryDetail, title: primaryDetail });
@@ -455,7 +460,8 @@ export class GevRealtimeController extends RealtimeFacade {
             t('Voice session could not be started.')
           : '',
       // "Check microphone permission" is wrong advice for a missing key.
-      hint: () => !(status === 'error' && missingKey),
+      hint: () => !keyNote,
+      missingKey: keyNote,
     });
     if (status === 'idle' || status === 'connecting' || status === 'error') {
       this.setVoiceSpeaker('idle');

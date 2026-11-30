@@ -324,7 +324,7 @@ watch([k, page], () => nextTick(sizeCard));
       'sheet-hinting': sheetHint,
       'ctx-resizing': resizing,
     }"
-    :aria-label="t('GEV Story')"
+    :aria-label="t('Mixantir Story')"
     :data-sheet="sheet"
     data-chapters="timeline"
     :style="sectionStyle"

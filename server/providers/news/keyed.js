@@ -889,6 +889,12 @@ export function createKeyedNews({
             kind: area.kind,
             country: area.code,
           },
+          // Local in a country reads World News API: without its key the
+          // page shows the key note instead of asking the feed for a 503.
+          ...(area.kind === 'country' &&
+            !keyOf('worldnewsapi') && {
+              localKey: { key: 'worldnewsapi', error: 'no_key' },
+            }),
         },
       };
     }

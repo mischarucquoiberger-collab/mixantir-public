@@ -24,6 +24,8 @@ function testFilesOnDisk(root) {
   const visit = (directory) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       if (entry.name.startsWith('.') || skip.has(entry.name)) continue;
+      // Top-level JARVIS is the owner's separate project, with its own tests and its own runner, placed inside this folder.
+      if (directory === root && entry.name === 'JARVIS') continue;
       const absolute = path.join(directory, entry.name);
       if (entry.isDirectory()) visit(absolute);
       else if (entry.isFile() && entry.name.endsWith('.test.mjs')) {

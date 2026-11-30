@@ -502,6 +502,9 @@ async function main() {
         // Contacts enables the optional AIS source alongside aircraft. Keep
         // this tracking harness independent of local AIS credentials while
         // preserving the truthful "awaiting first message" lifecycle.
+        if (isAppRequest && url.pathname === '/api/vessels/status') {
+          return Promise.resolve(jsonResponse({ hasKey: true, status: 'live' }));
+        }
         if (isAppRequest && url.pathname === '/api/vessels') {
           return Promise.resolve(jsonResponse({
             status: 'connected',

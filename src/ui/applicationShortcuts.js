@@ -9,9 +9,10 @@ const STYLE_KEYS = Object.freeze({
 
 /**
  * Bind the application's existing bubbling keyboard shortcuts.
- * Capture-phase surfaces keep first refusal. The caller owns each action and
- * persistence; form controls keep native typing except for Escape, and a key
- * held with Cmd, Ctrl or Alt is left to the browser.
+ * Capture-phase surfaces keep first refusal, and a key another handler
+ * already took (`defaultPrevented`) runs no shortcut. The caller owns each
+ * action and persistence; form controls keep native typing except for
+ * Escape, and a key held with Cmd, Ctrl or Alt is left to the browser.
  * @param {object} options
  * @param {Document} options.documentRef Keyboard event target.
  * @param {HTMLElement} options.searchInput Additional editing target.
@@ -24,6 +25,7 @@ export function bindApplicationShortcuts({
   actions,
 }) {
   const onKeyDown = (event) => {
+    if (event.defaultPrevented) return;
     const isFormControl =
       event.target?.matches?.('select, input, textarea') ||
       event.target === searchInput;

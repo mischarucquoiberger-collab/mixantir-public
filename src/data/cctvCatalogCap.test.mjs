@@ -343,13 +343,17 @@ test('a failed background refresh keeps the catalog, warns once, and waits a TTL
     let failRefresh = false;
     let failedRefreshes = 0;
     const warnings = [];
-    t.mock.method(console, 'warn', (...args) => {
+    // The cap line is information (console.log); the failed refresh is a
+    // warning (console.warn). Each is heard only on its own channel.
+    t.mock.method(console, 'log', (...args) => {
       const text = args.join(' ');
       if (failRefresh && text.includes('exceeds cap')) {
         failedRefreshes += 1;
         throw new Error('refresh broke');
       }
-      warnings.push(text);
+    });
+    t.mock.method(console, 'warn', (...args) => {
+      warnings.push(args.join(' '));
     });
     const getSources = createCctvCatalog({ sourceRoot: '/nonexistent' });
     const old = await getSources();
@@ -394,6 +398,11 @@ test('a failed background refresh keeps the catalog, warns once, and waits a TTL
     assert.deepEqual(getSources.trimmedPacks(fresh), []);
     assert.deepEqual(getSources.trimmedPacks(), []);
     assert.deepEqual(unhandled, []);
+    assert.equal(
+      warnings.some((w) => w.includes('exceeds cap')),
+      false,
+      'the cap line is information, never a warning',
+    );
   } finally {
     process.off('unhandledRejection', onUnhandled);
     restoreEnv(saved);
