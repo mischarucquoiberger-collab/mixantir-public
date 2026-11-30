@@ -18,6 +18,42 @@ const KEYLESS = {
 };
 const settle = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * A browser with a microphone and a recorder that makes `types` (none by
+ * default here: the test DOM has neither), taken away again after the test.
+ */
+function recorderMaking(t, types) {
+  const had = {
+    MediaRecorder: Object.getOwnPropertyDescriptor(window, 'MediaRecorder'),
+    mediaDevices: Object.getOwnPropertyDescriptor(
+      window.navigator,
+      'mediaDevices',
+    ),
+  };
+  Object.defineProperty(window, 'MediaRecorder', {
+    configurable: true,
+    writable: true,
+    value: class {
+      static isTypeSupported(type) {
+        return types.includes(type);
+      }
+    },
+  });
+  Object.defineProperty(window.navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia: async () => ({ getTracks: () => [] }) },
+  });
+  t.after(() => {
+    for (const [target, name] of [
+      [window, 'MediaRecorder'],
+      [window.navigator, 'mediaDevices'],
+    ]) {
+      if (had[name]) Object.defineProperty(target, name, had[name]);
+      else delete target[name];
+    }
+  });
+}
+
 function setup(t, { status = KEYLESS, greetingShown, speaking = false } = {}) {
   document.body.replaceChildren();
   setActivePinia(createPinia());
@@ -72,6 +108,7 @@ function setup(t, { status = KEYLESS, greetingShown, speaking = false } = {}) {
 }
 
 test('a hold with the listening key missing opens the talk and says so', async (t) => {
+  recorderMaking(t, ['audio/webm;codecs=opus', 'audio/webm']);
   const s = setup(t);
   assert.equal(s.talk.listener, null, 'no listener without the key');
   window.dispatchEvent(new CustomEvent(LISTEN_EVENTS.holdStart));
@@ -80,6 +117,24 @@ test('a hold with the listening key missing opens the talk and says so', async (
   assert.match(s.root.textContent, /Listening needs the OpenAI key\./);
   window.dispatchEvent(new CustomEvent(LISTEN_EVENTS.holdEnd));
 });
+
+// His listener offers talking only where the recorder makes Opus (WebM or
+// Ogg); a browser that records only MP4 is never heard, so a missing key
+// there is no reason to offer holding or to say the key is all it lacks.
+for (const [name, types] of [
+  ['records only MP4', ['audio/mp4', 'audio/mp4;codecs=mp4a.40.2']],
+  ['has no recorder', null],
+])
+  test(`a hold with the listening key missing on a browser that ${name}: the host offers nothing and says nothing`, async (t) => {
+    if (types) recorderMaking(t, types);
+    const s = setup(t);
+    assert.equal(s.talk.state().listenReady, false);
+    window.dispatchEvent(new CustomEvent(LISTEN_EVENTS.holdStart));
+    await settle();
+    assert.equal(s.store.expanded, false, 'the talk stays closed');
+    assert.doesNotMatch(s.root.textContent, /Listening needs the OpenAI key/);
+    window.dispatchEvent(new CustomEvent(LISTEN_EVENTS.holdEnd));
+  });
 
 test('a hold with listening ready is the listener’s: the host adds nothing', async (t) => {
   const s = setup(t, {

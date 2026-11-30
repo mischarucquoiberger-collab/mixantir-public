@@ -1,6 +1,6 @@
 {
   "source": "JARVIS/public",
-  "time": "2026-11-30T20:26:00.152Z",
+  "time": "2026-11-30T21:53:42.169Z",
   "mount": "/jarvis/",
   "roots": {
     "public/jarvis": "his orb page, served by the app (the frame loads it)",
@@ -792,7 +792,7 @@
       "path": "mixantir/src/jarvis/speaker.js",
       "kind": "reexport",
       "target": "src/jarvis/speaker.js",
-      "source": "364aa1aab96169cd18f5964fa84f66b8c86ce5ffb2f3002ca378d7cbb0f36db4",
+      "source": "bcc025e3f0ca5077fd685db62b7bbb36557e73fc8650897fb5d4f5113783b592",
       "written": "45f7284f7c52aa8193a4be663f3bd460671cd0da961daca5d19aebbcc520bbbc",
       "size": 278,
       "rewrites": {
@@ -858,9 +858,9 @@
       "root": "src/jarvis/snapshot",
       "path": "shell/listen.js",
       "kind": "copy",
-      "source": "2df6c0e61ce1a90a75b928b8342d861991c0f18f0c9d32a6fa70cf98e77fcc0b",
-      "written": "2df6c0e61ce1a90a75b928b8342d861991c0f18f0c9d32a6fa70cf98e77fcc0b",
-      "size": 13791,
+      "source": "05579564762d967cf12e18b1ded653403007d3e0df9f24036447a97223fb8dd8",
+      "written": "05579564762d967cf12e18b1ded653403007d3e0df9f24036447a97223fb8dd8",
+      "size": 14529,
       "rewrites": {
         "three": 0,
         "addons": 0,
@@ -884,9 +884,9 @@
       "root": "src/jarvis/snapshot",
       "path": "shell/words.js",
       "kind": "copy",
-      "source": "4d147f4da65809bd322bb46ac8b0938938fb595ab0be8636de5feafb676dc317",
-      "written": "4d147f4da65809bd322bb46ac8b0938938fb595ab0be8636de5feafb676dc317",
-      "size": 4570,
+      "source": "e72c886ec0946ad0f2695751b0d47ad2a50ce5cb491102cd08880efffa28c190",
+      "written": "e72c886ec0946ad0f2695751b0d47ad2a50ce5cb491102cd08880efffa28c190",
+      "size": 5060,
       "rewrites": {
         "three": 0,
         "addons": 0,

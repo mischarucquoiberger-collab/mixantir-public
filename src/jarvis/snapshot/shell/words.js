@@ -73,6 +73,18 @@ export function greetingSentence(hour, words = WORDS) {
   return words[GREETING_KEYS[index < 0 ? 0 : index]] ?? greetingFor(hour);
 }
 
+/**
+ * The hint under the docked orb: holding to talk only when listening is ready (a microphone, a
+ * recorder that can make a container the server measures, the key); otherwise typing.
+ * @param {boolean} listenReady
+ * @param {boolean} touch
+ * @param {Record<string, string>} words
+ */
+export function hintSentence(listenReady, touch, words = WORDS) {
+  if (listenReady) return touch ? words.hintTouchListen : words.hintListen;
+  return touch ? words.hintTouchType : words.hintType;
+}
+
 /** The brain's code for the daily ceiling: the day's questions are used up. */
 export const DAILY_LIMIT = "DAILY_LIMIT";
 

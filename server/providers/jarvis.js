@@ -76,11 +76,11 @@ function brainStatus(environment) {
  * own JARVIS server, which runs this same code with its own clip folder, can
  * count in the app's ledgers and each key has one ceiling. It is `cacheDir`
  * unless given, so the app's files stay where they always were.
- * `serverName` names this server's part of the voice ledger ("app" here; his
- * server passes its own), which /status reports as `by`. The listening
- * ledger is made by his listen.js as it is, which takes no name yet, so its
- * part counts under "other"; listen.js keeps nothing but that ledger in the
- * folder it is given, so it can be handed one under countsDir.
+ * `serverName` names this server's part of the voice ledger and of the
+ * listening ledger alike ("app" here; his server passes its own), so /status
+ * can say which server spent what in each (`by`). His listen.js takes the
+ * name as it is and hands it to its day count; it keeps nothing but that
+ * ledger in the folder it is given, so it can be handed one under countsDir.
  */
 export function createJarvisService({
   cacheDir = defaultJarvisDir(),
@@ -129,6 +129,7 @@ export function createJarvisService({
     now,
     locked: () => preferCodexOAuth(environment),
     log,
+    serverName,
   });
   return { environment, engines, cache, budget, voice, listen };
 }
@@ -227,7 +228,14 @@ export function createJarvisHandler(service) {
           ready: await voice.isCached(JARVIS_GREETING),
         },
         budget: await budget.status(),
-        listen: service.listen.status(),
+        // The listening day as his listen.js reports it ({ day, seconds,
+        // limit, by }), beside its readiness, as the voice's day is `budget`
+        // beside `voice`: passed on as it comes, so the page reads his own
+        // fields and the two servers' parts are told apart here too.
+        listen: {
+          ...service.listen.status(),
+          budget: await service.listen.budget(),
+        },
       });
     },
     async '/greeting'(req, res) {

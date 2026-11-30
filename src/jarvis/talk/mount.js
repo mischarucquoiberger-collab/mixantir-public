@@ -34,7 +34,7 @@ import {
 import { JARVIS_EVENTS } from '../../ui/stores/omnibar.js';
 import { attachGestures } from '../snapshot/shell/gestures.js';
 import { createPresenter } from '../snapshot/shell/presenter.js';
-import { createListener } from '../snapshot/shell/listen.js';
+import { MIME_TYPES, createListener } from '../snapshot/shell/listen.js';
 import { createBrain, createChatTurn, createTypedMark } from './brain.js';
 import { HOST_WORDS, rowSentence, wordsFor } from './words.js';
 import { hostYields, openSurface } from './yields.js';
@@ -243,9 +243,26 @@ export function mountTalk({
   };
   makeListener();
   const listenReady = () => Boolean(safe(() => listener?.ready?.()));
-  // Holding needs a key the server lacks: the hold is taken and says so.
+  // Whether this browser could record a take his listener sends: the
+  // microphone and a recorder that makes one of his containers (Opus in WebM
+  // or Ogg; his MIME_TYPES). A browser that records only MP4 is never heard,
+  // key or no key, so it is never told it can hold to talk.
+  const canRecord = () =>
+    safe(
+      () =>
+        typeof win.navigator?.mediaDevices?.getUserMedia === 'function' &&
+        typeof win.MediaRecorder?.isTypeSupported === 'function' &&
+        MIME_TYPES.some(
+          (type) =>
+            safe(() => win.MediaRecorder.isTypeSupported(type)) === true,
+        ),
+    ) === true;
+  // Holding needs a key the server lacks: the hold is taken and says so,
+  // but only where a key would be all that is missing.
   const keyMissing = () =>
-    !listenReady() && /key/i.test(String(status()?.listen?.note ?? ''));
+    !listenReady() &&
+    canRecord() &&
+    /key/i.test(String(status()?.listen?.note ?? ''));
   const holdable = () => listenReady() || keyMissing();
 
   // A turn the chat calls NETWORK is "unreachable" only when the app's own

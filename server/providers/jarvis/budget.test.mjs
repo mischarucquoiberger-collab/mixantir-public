@@ -348,9 +348,9 @@ test('createJarvisService: the counts go to countsDir apart from the clips, by n
   const status = await app.budget.status();
   assert.equal(status.chars, 100);
   assert.deepEqual(status.by, { app: 60, jarvis: 40 });
-  // The listening ledger follows countsDir too, under listen/. His
-  // listen.js is taken as it is and passes no server name yet, so its part
-  // counts under "other" and its status has no `by`.
+  // The listening ledger follows countsDir too, under listen/, and carries
+  // the server's name as the voice's does: his listen.js hands it to its day
+  // count, so his part counts under "jarvis" and its budget() says so in `by`.
   const take = await his.listen.hear({
     audio: wavTake(2),
     contentType: 'audio/wav',
@@ -362,10 +362,13 @@ test('createJarvisService: the counts go to countsDir apart from the clips, by n
     day: listened.day,
     seconds: 2,
     limit: listened.limit,
+    by: { jarvis: 2 },
   });
   assert.deepEqual((await savedLedger(fs, `${counts}/listen`)).by, {
-    other: 2,
+    jarvis: 2,
   });
+  // The app reads the same listening day and tells the two servers apart.
+  assert.deepEqual((await app.listen.budget()).by, { app: 0, jarvis: 2 });
   assert.ok(
     !keys().some((key) => key.startsWith(`${ROOT}/his`)),
     String(keys()),

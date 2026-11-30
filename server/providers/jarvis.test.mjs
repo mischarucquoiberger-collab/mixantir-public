@@ -7,6 +7,7 @@ import { createJarvisService, jarvisProxy } from './jarvis.js';
 import { localProviderPlugins } from './local.js';
 import { JARVIS_GREETING } from './jarvis/greeting.js';
 import { MAX_SPEAK_CHARS } from './jarvis/voice.js';
+import { LISTEN_BUSY_NOTE } from './jarvis/listen.js';
 import {
   AUDIO,
   EL_KEY,
@@ -45,12 +46,14 @@ async function serve(
     fs = memoryFs(),
     now = fakeClock(),
     hook = 'configureServer',
+    serverName,
   } = {},
 ) {
   const fetched = fakeFetch(reply);
   const lines = [];
   const plugin = jarvisProxy({
     cacheDir: ROOT,
+    ...(serverName ? { serverName } : {}),
     fs,
     fetchImpl: fetched.fetchImpl,
     environment,
@@ -150,9 +153,19 @@ test('status: no key, one key, both keys; never a key, no-store, nothing written
       limit: 20000,
       by: { app: 0 },
     },
-    listen: { ready: false, note: 'key not set' },
+    listen: {
+      ready: false,
+      note: 'key not set',
+      budget: {
+        day: quiet.body.listen.budget.day,
+        seconds: 0,
+        limit: 1200,
+        by: { app: 0 },
+      },
+    },
   });
   assert.match(quiet.body.budget.day, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(quiet.body.listen.budget.day, quiet.body.budget.day);
 
   const eleven = await serve(t, {
     environment: { ELEVENLABS_API_KEY: EL_KEY },
@@ -946,7 +959,9 @@ test('listen: the status says whether a take would be heard, plainly, and asks n
   ]) {
     const f = await serve(t, { environment });
     const status = await f.get('/status');
-    assert.deepEqual(status.body.listen, expected, JSON.stringify(expected));
+    const { budget, ...ready } = status.body.listen;
+    assert.deepEqual(ready, expected, JSON.stringify(expected));
+    assert.deepEqual(budget.by, { app: 0 });
     assert.equal(f.calls.length, 0);
     assert.deepEqual(f.fs.writes, []);
     assertNoKey(f, status);
@@ -974,11 +989,11 @@ test('listen: a take is heard through OpenAI; the seconds are counted in <cache>
   assert.equal(f.calls[0].headers.Authorization, `Bearer ${OPENAI_KEY}`);
   const file = f.calls[0].body.get('file');
   assert.deepEqual(Buffer.from(await file.arrayBuffer()), TAKE);
-  // The listening day is its own ledger, beside the voice's. His listen.js
-  // passes no server name yet, so its part counts under "other".
+  // The listening day is its own ledger, beside the voice's. The app hands
+  // his listen.js its server name, so its part counts under "app".
   const saved = await savedLedger(f.fs, `${ROOT}/listen`);
   assert.equal(saved.chars, 2);
-  assert.deepEqual(saved.by, { other: 2 });
+  assert.deepEqual(saved.by, { app: 2 });
   assert.equal(await savedLedger(f.fs, ROOT), null, 'no voice count');
   for (const [name, data] of f.fs.files) {
     assert.ok(name.startsWith(`${ROOT}/`), name);
@@ -1049,18 +1064,28 @@ test('listen: behind the same doors as /speak: the method, the same-site gate, t
     assert.equal(full.body.seconds, 11);
     const sent = f.calls.at(-1).body.get('file');
     assert.equal(sent.size, 2 * 1024 * 1024);
-    // A take measured over 31 s is refused before anything is sent, and an
-    // unmeasurable one over 31 s at 750 bytes a second likewise.
-    for (const [body, type] of [
-      [wavTake(32), 'audio/wav'],
-      [Buffer.alloc(31 * 750 + 750, 1), 'audio/webm;codecs=opus'],
+    // A take measured over 31 s is refused before anything is sent, and a
+    // take that cannot be measured (bytes that are no WebM) is refused
+    // before anything is sent too, whatever its size: no bound in bytes
+    // holds for Opus, so there is no worst-case count any more.
+    for (const [body, type, answer] of [
+      [
+        wavTake(32),
+        'audio/wav',
+        [413, { ok: false, code: 'AUDIO', note: 'audio too long' }],
+      ],
+      [
+        Buffer.alloc(31 * 750 + 750, 1),
+        'audio/webm;codecs=opus',
+        [400, { ok: false, code: 'AUDIO', note: 'audio cannot be measured' }],
+      ],
     ])
       assert.deepEqual(
-        await listen(f, body, { 'Content-Type': type }).then((answer) => [
-          answer.status,
-          answer.body,
+        await listen(f, body, { 'Content-Type': type }).then((heard) => [
+          heard.status,
+          heard.body,
         ]),
-        [413, { ok: false, code: 'AUDIO', note: 'audio too long' }],
+        answer,
         type,
       );
     // MP3 and FLAC are no kind the route hears.
@@ -1088,6 +1113,93 @@ test('listen: behind the same doors as /speak: the method, the same-site gate, t
       415,
     );
   }
+});
+
+// The listening part file carries the server's name, as the voice's does:
+// parts/<day>.<name>.<process>.json (budget.js), so the two servers' seconds
+// are told apart in the folder and in /status.
+const listenParts = (f) =>
+  [...f.fs.files.keys()]
+    .filter((key) => key.startsWith(`${ROOT}/listen/parts/`))
+    .map((key) => key.slice(`${ROOT}/listen/parts/`.length));
+
+test('listen: the part file is named after the server, "app" by default and another name when given; /status says who listened', async (t) => {
+  for (const [serverName, name] of [
+    [undefined, 'app'],
+    ['jarvis', 'jarvis'],
+  ]) {
+    const f = await serve(t, {
+      environment: BOTH,
+      reply: withListening(),
+      serverName,
+    });
+    assert.equal((await listen(f)).status, 200);
+    const parts = listenParts(f);
+    assert.equal(parts.length, 1, String(parts));
+    assert.equal(parts[0].split('.')[1], name, parts[0]);
+    const { budget } = (await f.get('/status')).body.listen;
+    assert.equal(budget.seconds, 2);
+    assert.deepEqual(budget.by, { [name]: 2 });
+    // The voice's part carries the same name.
+    assert.deepEqual((await f.get('/status')).body.budget.by, { [name]: 0 });
+  }
+});
+
+test('listen: a take in MP4 (audio/mp4, audio/m4a, audio/x-m4a) is 415 "not audio"; nothing is counted or sent', async (t) => {
+  const f = await serve(t, { environment: BOTH, reply: withListening() });
+  // The head of an MP4 file, so the refusal is the type's, not the bytes'.
+  const mp4 = Buffer.concat([
+    Buffer.from([0, 0, 0, 24]),
+    Buffer.from('ftypM4A \0\0\0\0M4A mp42', 'latin1'),
+    Buffer.alloc(4096, 7),
+  ]);
+  for (const type of [
+    'audio/mp4',
+    'audio/mp4;codecs=mp4a.40.2',
+    'audio/m4a',
+    'audio/x-m4a',
+  ]) {
+    const refused = await listen(f, mp4, { 'Content-Type': type });
+    assert.deepEqual(
+      [refused.status, refused.body],
+      [415, { ok: false, code: 'AUDIO', note: 'not audio' }],
+      type,
+    );
+  }
+  assert.equal(f.calls.length, 0, 'nothing sent');
+  assert.deepEqual(f.fs.writes, [], 'nothing counted');
+  assert.equal((await f.get('/status')).body.listen.budget.seconds, 0);
+});
+
+test('listen: a count that cannot be read just now is BUSY as his listen.js answers it (503, Retry-After 1, his note); nothing sent or counted; the next take is heard', async (t) => {
+  const fs = memoryFs();
+  let failing = 0;
+  const readdir = fs.readdir;
+  fs.readdir = async (dir) => {
+    if (dir === `${ROOT}/listen/parts` && failing > 0) {
+      failing -= 1;
+      throw Object.assign(new Error('EMFILE'), { code: 'EMFILE' });
+    }
+    return readdir(dir);
+  };
+  const f = await serve(t, { environment: BOTH, reply: withListening(), fs });
+  assert.equal((await listen(f)).status, 200);
+  failing = 3;
+  const blip = await listen(f);
+  assert.equal(blip.status, 503);
+  assert.equal(blip.headers.get('retry-after'), '1');
+  assert.deepEqual(blip.body, {
+    ok: false,
+    code: 'BUSY',
+    note: LISTEN_BUSY_NOTE,
+  });
+  assert.equal(failing, 0, 'the count was tried three times');
+  assert.equal(f.calls.length, 1, 'nothing sent');
+  assert.equal((await savedLedger(f.fs, `${ROOT}/listen`)).chars, 2);
+  // The trouble passed: the next take is heard and counted.
+  assert.equal((await listen(f)).status, 200);
+  assert.equal(f.calls.length, 2);
+  assert.equal((await savedLedger(f.fs, `${ROOT}/listen`)).chars, 4);
 });
 
 test('the voice and the listening day: a corrupt ledger closes its own day with its own limit code and a plain note', async (t) => {

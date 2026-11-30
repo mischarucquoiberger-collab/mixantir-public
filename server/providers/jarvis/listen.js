@@ -36,14 +36,13 @@ const KEY_COOLDOWN_MS = 60_000;
 const MODEL_ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/;
 
 /**
- * The audio types a take may have (what browsers' recorders make: WebM and
- * Ogg with Opus, MP4 with AAC, WAV), with the file name ending OpenAI reads.
+ * The audio types a take may be sent as, with the file name ending OpenAI
+ * reads: Opus in WebM or Ogg, and PCM WAV. MP4 (audio/mp4, audio/m4a) is not
+ * a type we take (415): a decoder may read an MP4 track as another codec than
+ * the one we would measure, and one AAC sample can hold many frames.
  */
 export const LISTEN_TYPES = Object.freeze({
   'audio/webm': 'webm',
-  'audio/mp4': 'mp4',
-  'audio/m4a': 'm4a',
-  'audio/x-m4a': 'm4a',
   'audio/ogg': 'ogg',
   'audio/wav': 'wav',
   'audio/wave': 'wav',
@@ -67,13 +66,18 @@ export const LISTEN_NOTES = Object.freeze({
   empty: 'no audio',
   large: 'audio too large',
   long: 'audio too long',
+  unmeasured: 'audio cannot be measured',
   slow: 'audio did not arrive',
   limit: 'daily listening limit reached',
   minute: 'too many takes',
+  busy: 'listening count not readable just now',
 });
+/** The note of a take refused because the day's count could not be used just now. */
+export const LISTEN_BUSY_NOTE = LISTEN_NOTES.busy;
 const STATUS_BY_CODE = Object.freeze({
   KEY_NOT_SET: 503,
   LIMIT: 429,
+  BUSY: 503,
   RATE: 429,
   AUDIO: 400,
   UPSTREAM: 502,
@@ -111,21 +115,19 @@ export function listenType(contentType) {
 
 // A take's length is MEASURED from its own packets before anything is sent:
 // the header X-Jarvis-Seconds is only a hint and never changes the count.
-// Opus (WebM from Chrome and Edge, Ogg from Firefox) fixes every packet's
-// length in its first byte, whatever the bitrate or the timestamps say; AAC
-// in MP4 (Safari) is measured from the file's own sample tables; WAV from its
-// header and the bytes present. A take that cannot be measured is counted at
-// the worst case for its kind: compressed audio cannot go below about
-// 6 kbit/s (750 bytes a second, Opus's and AAC's floor), so its bytes over 750
-// are the most seconds it can hold; a WAV that cannot be read is refused. An
-// honest browser's take is always measured, so only an unknown or damaged
-// file pays the worst case.
+// Accepted: Opus in WebM or Ogg (every packet fixes its length in its first
+// byte, whatever the bitrate or timestamps say) and PCM WAV (a header that
+// agrees with itself and every byte after its data chunk's header). The MP4
+// container is refused whole, as a type (415): a decoder may read an MP4 track
+// as another codec than the one we measured, and one AAC sample can hold many
+// frames.
+// A take that cannot be measured is REFUSED (AUDIO "audio cannot be
+// measured", before any vendor call, nothing counted): no bound in bytes holds
+// for it, since a single byte of Opus can be 20 ms of audio.
 export const MAX_MEASURED_SECONDS = 31;
-export const WORST_CASE_BYTES_PER_SECOND = 750;
 // Bounds for a hostile file: every walk below is a loop over the buffer that
 // moves forward at each step, with at most this many steps or levels.
 const MAX_STEPS = 1_000_000;
-const MAX_BOX_DEPTH = 12;
 
 // Opus frame sizes by TOC config (RFC 6716 section 3.1), in tenths of a ms.
 const OPUS_FRAME_TENTHS = [
@@ -286,10 +288,18 @@ function webmSeconds(bytes) {
     }
     at = end;
   }
-  const audio = [...tracks.values()].find((track) => track.audio && track.opus);
-  if (!audio || !sums.has(audio.number)) return null;
-  const tenths = sums.get(audio.number);
-  return tenths === null ? null : tenths / 10_000;
+  // Every audio track counts: one that is not Opus cannot be measured, and
+  // of several Opus tracks the longest is what a decoder may play.
+  const audio = [...tracks.values()].filter((track) => track.audio);
+  if (!audio.length || audio.some((track) => !track.opus)) return null;
+  let longest = null;
+  for (const track of audio) {
+    if (!sums.has(track.number)) continue;
+    const tenths = sums.get(track.number);
+    if (tenths === null) return null;
+    longest = Math.max(longest ?? 0, tenths);
+  }
+  return longest === null ? null : longest / 10_000;
 }
 
 function oggSeconds(bytes) {
@@ -323,32 +333,32 @@ function oggSeconds(bytes) {
     for (let i = 0; i < count; i++) total += bytes[table + i];
     if (data + total > bytes.length) return null;
     if (serial === null) serial = pageSerial;
-    const mine = pageSerial === serial;
+    // A second logical stream (one more track) cannot be told apart from
+    // the first by a decoder's choice: not measured.
+    if (pageSerial !== serial) return null;
     for (let i = 0; i < count; i++) {
       const lace = bytes[table + i];
-      if (mine) {
-        if (!packet) packet = { length: 0, start: data };
-        packet.length += lace;
-        if (lace < 255) {
-          // The packet's first bytes are at its start (a packet that spans
-          // pages starts on an earlier page; its first bytes were kept).
-          if (headers < 2) {
-            const tag = Buffer.from(
-              bytes.subarray(packet.start, packet.start + 8),
-            ).toString('latin1');
-            if (tag !== (headers === 0 ? 'OpusHead' : 'OpusTags')) return null;
-            headers += 1;
-          } else {
-            const packetTenths = opusPacketTenths(
-              bytes,
-              packet.start,
-              Math.min(packet.length, 2),
-            );
-            if (packetTenths === null) return null;
-            tenths += packetTenths;
-          }
-          packet = null;
+      if (!packet) packet = { length: 0, start: data };
+      packet.length += lace;
+      if (lace < 255) {
+        // The packet's first bytes are at its start (a packet that spans
+        // pages starts on an earlier page; its first bytes were kept).
+        if (headers < 2) {
+          const tag = Buffer.from(
+            bytes.subarray(packet.start, packet.start + 8),
+          ).toString('latin1');
+          if (tag !== (headers === 0 ? 'OpusHead' : 'OpusTags')) return null;
+          headers += 1;
+        } else {
+          const packetTenths = opusPacketTenths(
+            bytes,
+            packet.start,
+            Math.min(packet.length, 2),
+          );
+          if (packetTenths === null) return null;
+          tenths += packetTenths;
         }
+        packet = null;
       }
       data += lace;
     }
@@ -358,155 +368,51 @@ function oggSeconds(bytes) {
   return tenths / 10_000;
 }
 
-function u32(bytes, at) {
-  return (
-    bytes[at] * 2 ** 24 +
-    (bytes[at + 1] << 16) +
-    (bytes[at + 2] << 8) +
-    bytes[at + 3]
-  );
-}
+// A WAV's header must agree with itself before its length is believed: the
+// bytes a frame takes (blockAlign) are channels x bits / 8, and the bytes a
+// second takes (byteRate) are the rate x blockAlign, each in a range a
+// recorder writes. A header that does not, or a format other than plain PCM,
+// IEEE float or extensible with PCM inside, is not measured (and so is
+// refused, as every unmeasured take is): a forged
+// blockAlign would otherwise make 2 MB of 8 kHz audio count as a tenth of a
+// second while a decoder hears two minutes.
+const WAV_PCM_BITS = new Set([8, 16, 24, 32]);
+const WAV_FLOAT_BITS = new Set([32, 64]);
 
 /**
- * The least one AAC frame can last: 1,024 samples at 48 kHz, the highest rate
- * browsers' recorders write (they use 44.1 or 48 kHz). A forged table of short
- * durations then cannot make a take count below its frame count at 48 kHz; an
- * honest take is unaffected, because its own durations are at least that.
+ * The format of a WAV fmt chunk when it is one we believe, else null.
+ * @param {Uint8Array} bytes
+ * @param {number} body the chunk's body
+ * @param {number} size the chunk's size
  */
-export const MIN_AAC_FRAME_SECONDS = 1024 / 48_000;
-
-const MP4_ENTER = new Set([
-  'moov',
-  'trak',
-  'mdia',
-  'minf',
-  'stbl',
-  'moof',
-  'traf',
-  'mvex',
-]);
-
-function mp4Seconds(bytes) {
-  const tracks = []; // { id, sound, timescale, plain: { samples, units } }
-  const trex = new Map(); // track id -> default sample duration
-  const fragments = []; // { id, samples, units } (units null when unknown)
-  let steps = 0;
-  let current = null; // the trak being read
-  let fragment = null; // the traf being read: { id, defaultDuration }
-  const walk = (start, end, depth) => {
-    let at = start;
-    while (at + 8 <= end) {
-      if (++steps > MAX_STEPS) return false;
-      let size = u32(bytes, at);
-      const type = Buffer.from(bytes.subarray(at + 4, at + 8)).toString(
-        'latin1',
-      );
-      let header = 8;
-      if (size === 1) {
-        if (at + 16 > end) return false;
-        size = u32(bytes, at + 8) * 2 ** 32 + u32(bytes, at + 12);
-        header = 16;
-      } else if (size === 0) size = end - at;
-      if (size < header || at + size > end) return false;
-      const body = at + header;
-      const stop = at + size;
-      if (MP4_ENTER.has(type)) {
-        if (depth >= MAX_BOX_DEPTH) return false;
-        if (type === 'trak') {
-          current = {
-            id: null,
-            sound: false,
-            timescale: 0,
-            plain: { samples: 0, units: 0 },
-          };
-          tracks.push(current);
-        }
-        if (type === 'traf') fragment = { id: null, defaultDuration: null };
-        if (!walk(body, stop, depth + 1)) return false;
-        if (type === 'trak') current = null;
-        if (type === 'traf') fragment = null;
-      } else if (!readBox(type, body, stop)) return false;
-      at = stop;
-    }
-    return at === end;
-  };
-  const readBox = (type, at, end) => {
-    const version = bytes[at];
-    if (type === 'tkhd' && current) {
-      const offset = at + 4 + (version === 1 ? 16 : 8);
-      if (offset + 4 > end) return false;
-      current.id = u32(bytes, offset);
-    } else if (type === 'mdhd' && current) {
-      const offset = at + 4 + (version === 1 ? 16 : 8);
-      if (offset + 4 > end) return false;
-      current.timescale = u32(bytes, offset);
-    } else if (type === 'hdlr' && current) {
-      if (at + 12 > end) return false;
-      current.sound =
-        Buffer.from(bytes.subarray(at + 8, at + 12)).toString('latin1') ===
-        'soun';
-    } else if (type === 'stts' && current) {
-      if (at + 8 > end) return false;
-      const count = u32(bytes, at + 4);
-      if (at + 8 + count * 8 > end) return false;
-      for (let i = 0; i < count; i++) {
-        const samples = u32(bytes, at + 8 + i * 8);
-        current.plain.samples += samples;
-        current.plain.units += samples * u32(bytes, at + 12 + i * 8);
-      }
-    } else if (type === 'trex') {
-      if (at + 24 > end) return false;
-      trex.set(u32(bytes, at + 4), u32(bytes, at + 12));
-    } else if (type === 'tfhd' && fragment) {
-      if (at + 8 > end) return false;
-      const flags =
-        (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3];
-      fragment.id = u32(bytes, at + 4);
-      let offset = at + 8 + (flags & 0x01 ? 8 : 0) + (flags & 0x02 ? 4 : 0);
-      if (flags & 0x08) {
-        if (offset + 4 > end) return false;
-        fragment.defaultDuration = u32(bytes, offset);
-      }
-    } else if (type === 'trun' && fragment) {
-      if (at + 8 > end) return false;
-      const flags =
-        (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3];
-      const samples = u32(bytes, at + 4);
-      let offset = at + 8 + (flags & 0x01 ? 4 : 0) + (flags & 0x04 ? 4 : 0);
-      const fields = [0x100, 0x200, 0x400, 0x800].filter(
-        (bit) => flags & bit,
-      ).length;
-      if (offset + samples * fields * 4 > end) return false;
-      let units = 0;
-      if (flags & 0x100) {
-        // Bounded by the box's own bytes (checked above).
-        for (let i = 0; i < samples; i++) {
-          units += u32(bytes, offset);
-          offset += fields * 4;
-        }
-      } else {
-        const fallback = fragment.defaultDuration ?? trex.get(fragment.id);
-        if (fallback === undefined) return false;
-        units = samples * fallback;
-      }
-      fragments.push({ id: fragment.id, samples, units });
-    }
-    return true;
-  };
-  if (!walk(0, bytes.length, 0)) return null;
-  const sound = tracks.find(
-    (track) => track.sound && track.id !== null && track.timescale > 0,
-  );
-  if (!sound) return null;
-  let samples = sound.plain.samples;
-  let units = sound.plain.units;
-  for (const part of fragments) {
-    if (part.id !== sound.id) continue;
-    samples += part.samples;
-    units += part.units;
+function wavFormat(bytes, body, size) {
+  const le16 = (at) => bytes[at] + (bytes[at + 1] << 8);
+  const le32 = (at) =>
+    bytes[at] +
+    (bytes[at + 1] << 8) +
+    (bytes[at + 2] << 16) +
+    bytes[at + 3] * 2 ** 24;
+  if (size < 16 || body + 16 > bytes.length) return null;
+  let code = le16(body);
+  const channels = le16(body + 2);
+  const rate = le32(body + 4);
+  const byteRate = le32(body + 8);
+  const align = le16(body + 12);
+  const bits = le16(body + 14);
+  if (code === 0xfffe) {
+    // Extensible: the real format is the first two bytes of its sub-format.
+    if (size < 40 || body + 40 > bytes.length) return null;
+    code = le16(body + 24);
+    if (code !== 1) return null;
   }
-  if (!samples) return null;
-  return Math.max(units / sound.timescale, samples * MIN_AAC_FRAME_SECONDS);
+  if (code === 1 && !WAV_PCM_BITS.has(bits)) return null;
+  if (code === 3 && !WAV_FLOAT_BITS.has(bits)) return null;
+  if (code !== 1 && code !== 3) return null;
+  if (channels < 1 || channels > 8) return null;
+  if (rate < 8_000 || rate > 192_000) return null;
+  if (align !== (channels * bits) / 8) return null;
+  if (byteRate !== rate * align) return null;
+  return { byteRate };
 }
 
 function wavSeconds(bytes) {
@@ -517,7 +423,6 @@ function wavSeconds(bytes) {
     (bytes[at + 1] << 8) +
     (bytes[at + 2] << 16) +
     bytes[at + 3] * 2 ** 24;
-  const le16 = (at) => bytes[at] + (bytes[at + 1] << 8);
   if (bytes.length < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return null;
   let at = 12;
   let format = null;
@@ -528,22 +433,17 @@ function wavSeconds(bytes) {
     const size = le32(at + 4);
     const body = at + 8;
     if (id === 'fmt ') {
-      if (size < 16 || body + 16 > bytes.length) return null;
-      format = {
-        code: le16(body),
-        channels: le16(body + 2),
-        rate: le32(body + 4),
-        align: le16(body + 12),
-      };
+      // One format only: a second one could disagree with the first.
+      if (format) return null;
+      format = wavFormat(bytes, body, size);
+      if (!format) return null;
     } else if (id === 'data') {
       if (!format) return null;
-      const { code, channels, rate, align } = format;
-      if (![1, 3, 0xfffe].includes(code) || channels < 1 || channels > 8)
-        return null;
-      if (rate < 1 || rate > 384_000 || align < 1) return null;
-      // The bytes present, however large the header says the data is.
-      const present = Math.min(size, bytes.length - body);
-      return present / (rate * align);
+      // Every byte after the data chunk's header, to the end of the file:
+      // its size field is not believed (a streaming recorder writes 0 there,
+      // and a decoder that reads to the end plays them all); a chunk after
+      // the data only costs a little over-count.
+      return (bytes.length - body) / format.byteRate;
     }
     at = body + size + (size & 1);
   }
@@ -555,7 +455,7 @@ function wavSeconds(bytes) {
  * when it cannot be measured (truncated, damaged, not this kind). Never
  * throws; every walk is linear in the buffer's size and bounded.
  * @param {Uint8Array} buffer
- * @param {'webm'|'ogg'|'mp4'|'m4a'|'wav'} kind
+ * @param {'webm'|'ogg'|'wav'} kind
  * @returns {number|null}
  */
 export function takeSeconds(buffer, kind) {
@@ -567,11 +467,9 @@ export function takeSeconds(buffer, kind) {
         ? webmSeconds(bytes)
         : kind === 'ogg'
           ? oggSeconds(bytes)
-          : kind === 'mp4' || kind === 'm4a'
-            ? mp4Seconds(bytes)
-            : kind === 'wav'
-              ? wavSeconds(bytes)
-              : null;
+          : kind === 'wav'
+            ? wavSeconds(bytes)
+            : null;
     return Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
   } catch {
     return null;
@@ -579,28 +477,22 @@ export function takeSeconds(buffer, kind) {
 }
 
 /**
- * What a take counts: its measured seconds, to a tenth and at least 0.1, or
- * the worst case for its kind when it cannot be measured (compressed kinds:
- * bytes over WORST_CASE_BYTES_PER_SECOND; WAV: null, refused). `tooLong` when
- * that is more than MAX_MEASURED_SECONDS.
+ * What a take counts: its measured seconds, to a tenth and at least 0.1;
+ * `unmeasured` when it cannot be measured (then it is refused: no bound in
+ * bytes holds for every kind, since one byte of Opus can be 20 ms of audio);
+ * `tooLong` when the measure is more than MAX_MEASURED_SECONDS.
  * @param {Uint8Array} buffer
  * @param {string} kind
- * @returns {{seconds: number|null, measured: boolean, tooLong: boolean}}
+ * @returns {{seconds: number|null, measured: boolean, tooLong: boolean, unmeasured?: true}}
  */
 export function countedSeconds(buffer, kind) {
   const measured = takeSeconds(buffer, kind);
-  const raw =
-    measured !== null
-      ? measured
-      : kind === 'wav'
-        ? null
-        : buffer.length / WORST_CASE_BYTES_PER_SECOND;
-  if (raw === null) return { seconds: null, measured: false, tooLong: true };
-  const seconds = Math.max(0.1, Math.ceil(raw * 10 - 1e-9) / 10);
+  if (measured === null)
+    return { seconds: null, measured: false, tooLong: false, unmeasured: true };
   return {
-    seconds,
-    measured: measured !== null,
-    tooLong: raw > MAX_MEASURED_SECONDS,
+    seconds: Math.max(0.1, Math.ceil(measured * 10 - 1e-9) / 10),
+    measured: true,
+    tooLong: measured > MAX_MEASURED_SECONDS,
   };
 }
 
@@ -695,7 +587,9 @@ function refusal(status, error) {
  *   locked?: () => boolean,
  *   timeoutMs?: number,
  *   log?: (line: string) => void,
+ *   serverName?: string,
  * }} [options] `dir` holds budget.json; null keeps the count in memory.
+ *   `serverName` names this server's part of the day in it (budget.js).
  */
 export function createJarvisListen({
   fetchImpl = (...args) => globalThis.fetch(...args),
@@ -707,9 +601,11 @@ export function createJarvisListen({
   locked = () => false,
   timeoutMs = LISTEN_TIMEOUT_MS,
   log = () => {},
+  serverName,
 } = {}) {
   const budget = createVoiceBudget({
     dir: dir && fs ? dir : null,
+    ...(serverName ? { serverName } : {}),
     fs,
     now,
     ...(dayOf ? { dayOf } : {}),
@@ -807,10 +703,10 @@ export function createJarvisListen({
         ? { ready: false, note: LISTEN_NOTES[cool.kind] }
         : { ready: true, note: '' };
     },
-    /** The day's count: { day, chars (seconds here), limit }. */
+    /** The day's count: { day, seconds, limit, by (seconds per server) }. */
     budget: async () => {
-      const { day, chars, limit } = await budget.status();
-      return { day, seconds: chars, limit };
+      const { day, chars, limit, by } = await budget.status();
+      return { day, seconds: chars, limit, by };
     },
     /**
      * Hear one take: { audio: Buffer, contentType, seconds (the page's
@@ -830,11 +726,20 @@ export function createJarvisListen({
       if (cool) return fail('UPSTREAM', cool.kind);
       // Measured before anything is counted or sent; the header is a hint
       // only and never changes the count.
-      const { seconds, tooLong } = countedSeconds(audio, kind.ext);
+      const { seconds, tooLong, unmeasured } = countedSeconds(audio, kind.ext);
+      if (unmeasured) return fail('AUDIO', 'unmeasured', 400);
       if (tooLong) return fail('AUDIO', 'long', 413);
       if (!budget.takeRequest()) return fail('RATE', 'minute');
       const counted = Math.ceil(seconds);
       const day = await budget.reserve(counted);
+      // null: the count could not be read, or its part not saved, just now.
+      // Not the day: BUSY (try again in a second), the minute's slot back,
+      // nothing sent and nothing counted.
+      if (day === null) {
+        budget.releaseRequest();
+        return fail('BUSY', 'busy');
+      }
+      // false: the day is closed or its ceiling would be passed.
       if (!day) {
         budget.releaseRequest();
         return fail('LIMIT', 'limit');
@@ -919,6 +824,7 @@ export function createListenRoute(listen) {
   const answer = (res, result) => {
     if (result.ok) return send(res, 200, result);
     if (result.code === 'RATE') res.setHeader('Retry-After', '60');
+    if (result.code === 'BUSY') res.setHeader('Retry-After', '1');
     return send(res, result.status ?? STATUS_BY_CODE[result.code] ?? 502, {
       ok: false,
       code: result.code,

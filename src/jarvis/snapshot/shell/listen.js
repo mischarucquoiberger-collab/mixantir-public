@@ -26,11 +26,15 @@ export const MAX_TAKE_MS = 30000;
 export const LEVEL_EVERY_MS = 34;
 /** The route is given up after this long (its vendor call has 20 s). */
 export const SEND_TIMEOUT_MS = 25000;
+/**
+ * The containers a take may be recorded in, in order of preference: what the server can measure
+ * (Opus in WebM or Ogg). AAC in MP4 is not here: the server refuses it (its length cannot be
+ * measured), so a browser that can record only that offers no talking and stays with typing.
+ */
 export const MIME_TYPES = Object.freeze([
   "audio/webm;codecs=opus",
   "audio/webm",
   "audio/ogg;codecs=opus",
-  "audio/mp4",
   "audio/ogg",
 ]);
 /** Speech quality: asked of the recorder (a browser may ignore it); about 4 kB a second. */
@@ -101,8 +105,12 @@ export function createListener({
   let takes = 0;
   let last = null;
 
+  // Listening needs the microphone, a recorder, and a container of ours that the recorder can make:
+  // never the browser's own default (it may be AAC in MP4, which the server refuses).
   const apis = () =>
-    typeof win?.navigator?.mediaDevices?.getUserMedia === "function" && typeof win?.MediaRecorder === "function";
+    typeof win?.navigator?.mediaDevices?.getUserMedia === "function" &&
+    typeof win?.MediaRecorder === "function" &&
+    pickType() !== "";
   const currentStatus = () => safe(() => (typeof status === "function" ? status() : status)) ?? null;
   const ready = () => !disposed && apis() && currentStatus()?.listen?.ready === true;
 
@@ -132,9 +140,10 @@ export function createListener({
     if (ctx) safe(() => Promise.resolve(ctx.close?.()).catch(() => {}));
   }
 
+  /** The first of MIME_TYPES the recorder can make, or "" (then listening is not possible). */
   function pickType() {
-    const Recorder = win.MediaRecorder;
-    if (typeof Recorder.isTypeSupported !== "function") return "";
+    const Recorder = win?.MediaRecorder;
+    if (typeof Recorder?.isTypeSupported !== "function") return "";
     return MIME_TYPES.find((type) => safe(() => Recorder.isTypeSupported(type)) === true) ?? "";
   }
 
@@ -225,6 +234,8 @@ export function createListener({
     }
     try {
       job.type = pickType();
+      // Only a container the server can measure; never the browser's own default.
+      if (!job.type) throw new Error("no container of ours");
       const recorder = makeRecorder(stream, job.type);
       job.recorder = recorder;
       job.stopped = new Promise((resolve) => {

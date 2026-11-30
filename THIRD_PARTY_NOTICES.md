@@ -82,8 +82,8 @@ layer's hexagon grid; the complete resolved dependency inventory remains in
 ## three.js (Jarvis's orb)
 
 - Package: `three` r187 (0.187.0), shipped as files in
-  `public/jarvis/vendor/three/` (the core build and six postprocessing
-  modules, with its `LICENSE`), not through npm: Jarvis's orb runs in its own
+  `public/jarvis/vendor/three/` (the core build, six postprocessing
+  modules and two shaders, with its `LICENSE`), not through npm: Jarvis's orb runs in its own
   frame and needs this release, while MapillaryJS keeps 0.134.0
 - Author: Copyright © 2010-2026 three.js authors
 - Source: <https://github.com/mrdoob/three.js>
@@ -94,7 +94,11 @@ layer's hexagon grid; the complete resolved dependency inventory remains in
 
 - Font: Redaction (regular, italic, bold, and the graded faces Redaction 10,
   20, 35, 50 and 70), shipped as files in `public/jarvis/vendor/fonts/` from
-  the owner's JARVIS page (scripts/sync-jarvis.mjs)
+  the JARVIS orb project (scripts/sync-jarvis.mjs)
+- Package: `@fontsource/redaction` and `@fontsource/redaction-10`, `-20`,
+  `-35`, `-50` and `-70`, all 5.3.0
+- Source: <https://github.com/fontsource/font-files>
+  (<https://fontsource.org/fonts/redaction>)
 - Author: Copyright 2019 MCKL Inc.
 - License: SIL Open Font License 1.1 (also available under the LGPL 2.1)
 - License text: `public/jarvis/vendor/fonts/LICENSE-redaction.txt`
@@ -102,8 +106,20 @@ layer's hexagon grid; the complete resolved dependency inventory remains in
 ## Doto (Jarvis's talk)
 
 - Font: Doto, shipped as a file in `public/jarvis/vendor/fonts/` from the
-  owner's JARVIS page (scripts/sync-jarvis.mjs)
+  JARVIS orb project (scripts/sync-jarvis.mjs)
+- Package: `@fontsource-variable/doto` 5.3.0
+- Source: <https://github.com/fontsource/font-files>
+  (<https://fontsource.org/fonts/doto>)
 - Author: Copyright 2024 The Doto Project Authors
   (<https://github.com/oliverlalan/Doto>)
 - License: SIL Open Font License 1.1
 - License text: `public/jarvis/vendor/fonts/LICENSE-doto.txt`
+
+## Jarvis's orb artwork
+
+- Files: everything in `public/jarvis/assets/`: the orb's baked data
+  (`*.f32`, `*.u8`, `orb.json`, `flight.json`) and its lens flare
+  (`flare.png`)
+- Origin: original work, rendered with Blender by the JARVIS orb project's own
+  scripts. No third-party imagery: the scripts read no picture but their own
+  fresh renders.
