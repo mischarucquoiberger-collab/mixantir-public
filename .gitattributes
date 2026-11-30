@@ -18,3 +18,10 @@
 *.glb binary
 *.wav binary
 *.pbf binary
+
+# Jarvis's snapshot is kept byte for byte: scripts/sync-jarvis.mjs records each
+# file's hash in public/jarvis/SNAPSHOT.json, and a vendored licence text comes
+# with CRLF line ends. Git must store these files as they are, or a fresh
+# clone no longer equals what the snapshot records.
+public/jarvis/** -text
+src/jarvis/snapshot/** -text
