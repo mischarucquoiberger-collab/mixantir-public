@@ -18,9 +18,10 @@ import { VoiceFailure, cleanApiKey, unbilled } from './voice.js';
 // from the take itself (see takeSeconds); budget.js counts whole units, so a
 // take counts its measured seconds rounded up.
 //
-// Mounting it in the app (server/providers/jarvis.js) takes two lines: a
-// route '/listen' that calls createListenRoute(listen) and, in '/status',
-// `listen: listen.status()`; see createListenRoute below.
+// Mounting it in the app (server/providers/jarvis.js): a route '/listen' that
+// calls createListenRoute(listen) and, in '/status', the listening readiness
+// beside the day's count, `listen: { ...listen.status(), budget: await
+// listen.budget() }`; see createListenRoute below.
 
 export const OPENAI_TRANSCRIBE_URL =
   'https://api.openai.com/v1/audio/transcriptions';
@@ -703,10 +704,21 @@ export function createJarvisListen({
         ? { ready: false, note: LISTEN_NOTES[cool.kind] }
         : { ready: true, note: '' };
     },
-    /** The day's count: { day, seconds, limit, by (seconds per server) }. */
+    /**
+     * The day's count: { day, seconds, limit, by (seconds per server) }, and
+     * `stale` (a ledger file could not be read just now: the last numbers) or
+     * `closed` (an unreadable ledger closed the day), present only then.
+     */
     budget: async () => {
-      const { day, chars, limit, by } = await budget.status();
-      return { day, seconds: chars, limit, by };
+      const { day, chars, limit, by, stale, closed } = await budget.status();
+      return {
+        day,
+        seconds: chars,
+        limit,
+        by,
+        ...(stale ? { stale: true } : {}),
+        ...(closed ? { closed: true } : {}),
+      };
     },
     /**
      * Hear one take: { audio: Buffer, contentType, seconds (the page's
@@ -806,9 +818,10 @@ export function createJarvisListen({
  * length loses its connection (request.js's readRequestBodyCapped stops
  * reading it). How long a body may take to arrive is the server's own
  * request timeout. In server/providers/jarvis.js the app mounts it with
- *   const listen = createJarvisListen({ fetchImpl, environment, dir: listenDir(cacheDir), fs, now, log });
+ *   const listen = createJarvisListen({ fetchImpl, environment, dir: listenDir(countsDir), fs, now, log, serverName });
  *   routes['/listen'] = createListenRoute(listen);
- * and adds `listen: listen.status()` to the '/status' answer.
+ * and answers '/status' with `listen: { ...listen.status(), budget: await
+ * listen.budget() }`: the readiness beside the day's count.
  * @param {ReturnType<typeof createJarvisListen>} listen
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<void>}
  */

@@ -973,8 +973,8 @@ test('the MP4 container is refused whole: 415 as MP4, 400 unmeasured under anoth
 });
 
 test('a take refused by the day gives its minute back: never RATE, all twelve slots stay', async () => {
-  let clock = Date.parse('2026-11-30T12:00:00Z');
-  let day = '2026-11-30';
+  let clock = Date.parse('2001-02-03T12:00:00Z');
+  let day = '2001-02-03';
   const environment = {
     OPENAI_API_KEY: KEY,
     JARVIS_LISTEN_DAILY_SECONDS: '3',
@@ -1003,7 +1003,7 @@ test('a take refused by the day gives its minute back: never RATE, all twelve sl
   }
   assert.equal(calls.length, 1);
   // The next day, still inside the same minute: all twelve slots are there.
-  day = '2026-12-01';
+  day = '2001-02-04';
   environment.JARVIS_LISTEN_DAILY_SECONDS = '1200';
   clock += 1_000;
   for (let i = 0; i < LISTEN_PER_MINUTE; i++)
@@ -1334,4 +1334,47 @@ test('a day count that cannot be used just now is BUSY (503), not the day; the s
     [res.status, res.body.code, res.headers['retry-after']],
     [503, 'BUSY', '1'],
   );
+});
+
+test('the listening budget passes stale and closed on, present only then', async (t) => {
+  const dir = await tempDir(t);
+  let failing = 0;
+  const blip = {
+    ...fsp,
+    readdir: async (target, ...rest) => {
+      if (failing > 0) {
+        failing -= 1;
+        throw Object.assign(new Error('refused'), { code: 'EMFILE' });
+      }
+      return fsp.readdir(target, ...rest);
+    },
+  };
+  const listen = createJarvisListen({
+    fetchImpl: async () => reply(200, { text: 'hi' }),
+    environment: { OPENAI_API_KEY: KEY },
+    dir,
+    fs: blip,
+    log: () => {},
+    serverName: 'jarvis',
+  });
+  assert.equal((await listen.hear(take())).ok, true);
+  const plain = await listen.budget();
+  assert.deepEqual(Object.keys(plain), ['day', 'seconds', 'limit', 'by']);
+  assert.deepEqual(plain.by, { jarvis: 3 });
+  // A blip: the last numbers, marked stale; the day stays open.
+  failing = 3;
+  const stale = await listen.budget();
+  assert.equal(stale.stale, true);
+  assert.equal(stale.closed, undefined);
+  assert.equal(stale.seconds, 3);
+  assert.equal((await listen.budget()).stale, undefined);
+  // Wrong content in another server's part file: the day is closed, and
+  // says so (a part's own file is never read back over its memory).
+  await fsp.writeFile(
+    path.join(dir, 'parts', `${plain.day}.app.1-1-1.json`),
+    'not a count',
+  );
+  const closed = await listen.budget();
+  assert.equal(closed.closed, true);
+  assert.equal(closed.stale, undefined);
 });
